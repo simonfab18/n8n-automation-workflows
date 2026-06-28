@@ -1,0 +1,1135 @@
+{
+  "name": "AI Customer Support Triage and Response System",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "Label_7552219227143974386"
+          ],
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "cd35587b-840c-4ac3-a10c-b65b9f50ed07",
+      "name": "New Support Email",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const email = $json;\n\n// Gmail output fields can vary slightly depending on node version.\n// These fallbacks make the workflow more reliable.\nconst senderRaw =\n  email.from?.value?.[0]?.address ||\n  email.from ||\n  email.sender ||\n  '';\n\nconst senderName =\n  email.from?.value?.[0]?.name ||\n  email.senderName ||\n  senderRaw.split('@')[0] ||\n  'Customer';\n\nconst messageBody =\n  email.textPlain ||\n  email.text ||\n  email.snippet ||\n  email.body ||\n  '';\n\nreturn [\n  {\n    json: {\n      gmail_message_id: email.id || email.messageId || '',\n      gmail_thread_id: email.threadId || '',\n      received_at: email.date || new Date().toISOString(),\n      customer_name: senderName,\n      customer_email: senderRaw,\n      subject: email.subject || 'Customer support request',\n      message: messageBody.trim(),\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "9d70257f-202a-4c96-aa8a-5f4c55b8dba8",
+      "name": "Normalize Support Email"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an AI customer support triage assistant for an e-commerce company.\n\nAnalyze the customer support email below.\n\nCustomer name:\n{{ $json.customer_name }}\n\nCustomer email:\n{{ $json.customer_email }}\n\nSubject:\n{{ $json.subject }}\n\nMessage:\n{{ $json.message }}\n\nYour responsibilities:\n\n1. Classify the ticket category.\n2. Determine its priority.\n3. Identify the customer's sentiment.\n4. Summarize the customer's issue.\n5. Recommend the next action for the support team.\n6. Write a professional reply draft.\n7. Decide whether a human must review the case.\n\nAllowed categories:\n- order_status\n- refund\n- return\n- damaged_item\n- billing\n- technical_issue\n- account_access\n- product_question\n- complaint\n- spam\n- other\n\nPriority rules:\n\ncritical:\n- Legal threat\n- Safety risk\n- Fraud or unauthorized payment\n- Chargeback threat\n- Data/privacy incident\n- Severe public escalation threat\n\nhigh:\n- Angry customer\n- Missing expensive order\n- Repeated unresolved complaint\n- Damaged item\n- Refund demanded\n- Payment problem\n\nmedium:\n- Normal return or refund request\n- Account access issue\n- Technical issue\n- Order delay\n\nlow:\n- Product question\n- General information\n- Positive feedback\n- Simple order-status question\n\nSet requires_human_review to true when:\n- Priority is critical or high\n- A refund, replacement, cancellation, credit, or compensation is requested\n- The reply requires access to order or account information\n- The AI does not have enough information\n- The message contains legal, safety, fraud, privacy, or chargeback concerns\n\nReply-writing rules:\n- Be polite and concise.\n- Acknowledge the specific concern.\n- Do not claim that a refund, replacement, or cancellation has already been completed.\n- Do not invent order details or company policies.\n- Ask for an order number when it is needed and missing.\n- Explain that the support team will review requests requiring account action.\n- Do not mention AI or automation.\n- End with \"Best regards,\\nCustomer Support Team\".",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        416,
+        0
+      ],
+      "id": "35f30a5e-63e6-4479-b9ba-baf251793b69",
+      "name": "AI Support Triage"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        160
+      ],
+      "id": "c8cfc9fb-fbb3-48e4-84c9-21a95ccb842b",
+      "name": "Gemini Support Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "SprJ3CwPl8DQwKpM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"order_status\",\n        \"refund\",\n        \"return\",\n        \"damaged_item\",\n        \"billing\",\n        \"technical_issue\",\n        \"account_access\",\n        \"product_question\",\n        \"complaint\",\n        \"spam\",\n        \"other\"\n      ]\n    },\n    \"priority\": {\n      \"type\": \"string\",\n      \"enum\": [\"critical\", \"high\", \"medium\", \"low\"]\n    },\n    \"sentiment\": {\n      \"type\": \"string\",\n      \"enum\": [\"angry\", \"negative\", \"neutral\", \"positive\"]\n    },\n    \"summary\": {\n      \"type\": \"string\"\n    },\n    \"suggested_action\": {\n      \"type\": \"string\"\n    },\n    \"draft_reply\": {\n      \"type\": \"string\"\n    },\n    \"requires_human_review\": {\n      \"type\": \"boolean\"\n    }\n  },\n  \"required\": [\n    \"category\",\n    \"priority\",\n    \"sentiment\",\n    \"summary\",\n    \"suggested_action\",\n    \"draft_reply\",\n    \"requires_human_review\"\n  ]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        160
+      ],
+      "id": "4271dfbf-5b8d-48fd-b85f-12f3484aec56",
+      "name": "Support Triage Schema"
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalize Support Email').item.json;\n\nlet triage = $json.output ?? $json;\n\nif (typeof triage === 'string') {\n  try {\n    triage = JSON.parse(triage);\n  } catch {\n    throw new Error(`The AI output was not valid JSON: ${triage}`);\n  }\n}\n\nconst timestamp = new Date().toISOString();\n\nconst ticketId =\n  `SUP-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-` +\n  Math.random().toString(36).slice(2, 8).toUpperCase();\n\nlet status = 'Draft Created';\n\nif (triage.category === 'spam') {\n  status = 'Spam';\n} else if (\n  triage.priority === 'critical' ||\n  triage.priority === 'high'\n) {\n  status = 'Escalated';\n} else if (triage.requires_human_review) {\n  status = 'Waiting for Agent';\n}\n\nreturn [\n  {\n    json: {\n      ticket_id: ticketId,\n      received_at: original.received_at || timestamp,\n      customer_name: original.customer_name,\n      customer_email: original.customer_email,\n      subject: original.subject,\n      message: original.message,\n      gmail_message_id: original.gmail_message_id,\n      gmail_thread_id: original.gmail_thread_id,\n\n      category: triage.category || 'other',\n      priority: triage.priority || 'medium',\n      sentiment: triage.sentiment || 'neutral',\n      summary: triage.summary || '',\n      suggested_action: triage.suggested_action || '',\n      draft_reply: triage.draft_reply || '',\n      requires_human_review:\n        triage.requires_human_review !== false,\n\n      status,\n      processed_at: timestamp,\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        0
+      ],
+      "id": "3d6798ac-6499-4ae3-ad87-8682b20752f9",
+      "name": "Prepare Support Ticket"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appFMzlqxOCr5CJ7d",
+          "mode": "list",
+          "cachedResultName": "Customer Support System",
+          "cachedResultUrl": "https://airtable.com/appFMzlqxOCr5CJ7d"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblzzsSEtbiQwXixb",
+          "mode": "list",
+          "cachedResultName": "Support Tickets",
+          "cachedResultUrl": "https://airtable.com/appFMzlqxOCr5CJ7d/tblzzsSEtbiQwXixb"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Requires Human Review": "={{ $json.requires_human_review }}",
+            "Follow-Up Needed": false,
+            "Ticket ID": "={{ $json.ticket_id }}",
+            "Received At": "={{ $json.received_at }}",
+            "Customer Name": "={{ $json.customer_name }}",
+            "Customer Email": "={{ $json.customer_email }}",
+            "Subject": "={{ $json.subject }}",
+            "Message": "={{ $json.message }}",
+            "Category": "={{ $json.category }}",
+            "Priority": "={{ $json.priority }}",
+            "Sentiment": "={{ $json.sentiment }}",
+            "Summary": "={{ $json.summary }}",
+            "Suggested Action": "={{ $json.suggested_action }}",
+            "AI Draft Reply": "={{ $json.draft_reply }}",
+            "Status": "={{ $json.status }}",
+            "Gmail Thread ID": "={{ $json.gmail_thread_id }}",
+            "Gmail Message ID": "={{ $json.gmail_message_id }}",
+            "First Response Time (hrs)": 0,
+            "Resolution Time (hrs)": 0,
+            "Customer Satisfaction (AI Rated)": "={{ $('Prepare Support Ticket').item.json.customer_satisfaction }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Ticket ID",
+              "displayName": "Ticket ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Received At",
+              "displayName": "Received At",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Customer Name",
+              "displayName": "Customer Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Customer Email",
+              "displayName": "Customer Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Subject",
+              "displayName": "Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Message",
+              "displayName": "Message",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Category",
+              "displayName": "Category",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "order_status",
+                  "value": "order_status"
+                },
+                {
+                  "name": "refund",
+                  "value": "refund"
+                },
+                {
+                  "name": "return",
+                  "value": "return"
+                },
+                {
+                  "name": "damaged_item",
+                  "value": "damaged_item"
+                },
+                {
+                  "name": "billing",
+                  "value": "billing"
+                },
+                {
+                  "name": "technical_issue",
+                  "value": "technical_issue"
+                },
+                {
+                  "name": "account_access",
+                  "value": "account_access"
+                },
+                {
+                  "name": "product_question",
+                  "value": "product_question"
+                },
+                {
+                  "name": "complaint",
+                  "value": "complaint"
+                },
+                {
+                  "name": "spam",
+                  "value": "spam"
+                },
+                {
+                  "name": "other",
+                  "value": "other"
+                },
+                {
+                  "name": "Technical",
+                  "value": "Technical"
+                },
+                {
+                  "name": "Billing",
+                  "value": "Billing"
+                },
+                {
+                  "name": "Feature Request",
+                  "value": "Feature Request"
+                },
+                {
+                  "name": "Account",
+                  "value": "Account"
+                },
+                {
+                  "name": "Order",
+                  "value": "Order"
+                },
+                {
+                  "name": "Feedback",
+                  "value": "Feedback"
+                },
+                {
+                  "name": "Privacy",
+                  "value": "Privacy"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Priority",
+              "displayName": "Priority",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "critical",
+                  "value": "critical"
+                },
+                {
+                  "name": "high",
+                  "value": "high"
+                },
+                {
+                  "name": "medium",
+                  "value": "medium"
+                },
+                {
+                  "name": "low",
+                  "value": "low"
+                },
+                {
+                  "name": "High",
+                  "value": "High"
+                },
+                {
+                  "name": "Medium",
+                  "value": "Medium"
+                },
+                {
+                  "name": "Low",
+                  "value": "Low"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Sentiment",
+              "displayName": "Sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "angry",
+                  "value": "angry"
+                },
+                {
+                  "name": "negative",
+                  "value": "negative"
+                },
+                {
+                  "name": "neutral",
+                  "value": "neutral"
+                },
+                {
+                  "name": "positive",
+                  "value": "positive"
+                },
+                {
+                  "name": "Negative",
+                  "value": "Negative"
+                },
+                {
+                  "name": "Positive",
+                  "value": "Positive"
+                },
+                {
+                  "name": "Neutral",
+                  "value": "Neutral"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Suggested Action",
+              "displayName": "Suggested Action",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "AI Draft Reply",
+              "displayName": "AI Draft Reply",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Requires Human Review",
+              "displayName": "Requires Human Review",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "New",
+                  "value": "New"
+                },
+                {
+                  "name": "Draft Created",
+                  "value": "Draft Created"
+                },
+                {
+                  "name": "Escalated",
+                  "value": "Escalated"
+                },
+                {
+                  "name": "Waiting for Agent",
+                  "value": "Waiting for Agent"
+                },
+                {
+                  "name": "Resolved",
+                  "value": "Resolved"
+                },
+                {
+                  "name": "Spam",
+                  "value": "Spam"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "Pending",
+                  "value": "Pending"
+                },
+                {
+                  "name": "Closed",
+                  "value": "Closed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Gmail Message ID",
+              "displayName": "Gmail Message ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Gmail Thread ID",
+              "displayName": "Gmail Thread ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Agent Comments",
+              "displayName": "Agent Comments",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "First Response Time (hrs)",
+              "displayName": "First Response Time (hrs)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Resolution Time (hrs)",
+              "displayName": "Resolution Time (hrs)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Customer Satisfaction (AI Rated)",
+              "displayName": "Customer Satisfaction (AI Rated)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Follow-Up Needed",
+              "displayName": "Follow-Up Needed",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "boolean",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        944,
+        0
+      ],
+      "id": "256fafb9-e613-4072-8e44-4c34ce2c248f",
+      "name": "Create Support Ticket",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Prepare Support Ticket').item.json.priority }}",
+                    "rightValue": "critical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "fb8c7289-a301-4ba3-8312-93cfb0006537"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Critical"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "8ac61fbf-bb7a-40ab-b8da-36b7ca55df37",
+                    "leftValue": "={{ $('Prepare Support Ticket').item.json.priority }}",
+                    "rightValue": "high",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "High"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Standard"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1456,
+        0
+      ],
+      "id": "59ed1009-514e-40ac-8238-b02f2ff2b560",
+      "name": "Route by Ticket Priority"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCPBN3DDM",
+          "mode": "list",
+          "cachedResultName": "customer-support-alerts"
+        },
+        "text": "=🚨 *CRITICAL CUSTOMER SUPPORT TICKET*  *Ticket:* {{ $('Prepare Support Ticket').item.json.ticket_id }} \n*Customer:* {{ $('Prepare Support Ticket').item.json.customer_name }} \n*Email:* {{ $('Prepare Support Ticket').item.json.customer_email }} \n*Subject:* {{ $('Prepare Support Ticket').item.json.subject }}  \n*Category:* {{ $('Prepare Support Ticket').item.json.category }} \n*Sentiment:* {{ $('Prepare Support Ticket').item.json.sentiment }}  \n*Summary* {{ $('Prepare Support Ticket').item.json.summary }}  \n*Recommended action* {{ $('Prepare Support Ticket').item.json.suggested_action }}  \n⚠️ Immediate human review is required. Do not automatically send the drafted response.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        1712,
+        -160
+      ],
+      "id": "31fccf8f-f995-4c3f-b6fc-bc8e2d987788",
+      "name": "Send Critical Support Alert",
+      "webhookId": "7e041d2c-29ee-42be-a3d4-1e7d3f619a75",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCPBN3DDM",
+          "mode": "list",
+          "cachedResultName": "customer-support-alerts"
+        },
+        "text": "=⚠️ *HIGH-PRIORITY SUPPORT TICKET*\n\n*Ticket:* {{ $('Prepare Support Ticket').item.json.ticket_id }}\n*Customer:* {{ $('Prepare Support Ticket').item.json.customer_name }}\n*Subject:* {{ $('Prepare Support Ticket').item.json.subject }}\n\n*Category:* {{ $('Prepare Support Ticket').item.json.category }}\n*Sentiment:* {{ $('Prepare Support Ticket').item.json.sentiment }}\n\n*Summary*\n{{ $('Prepare Support Ticket').item.json.summary }}\n\n*Recommended action*\n{{ $('Prepare Support Ticket').item.json.suggested_action }}\n\nA reply draft has been prepared in Gmail for human review.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        1712,
+        208
+      ],
+      "id": "28e85752-4a9a-447f-851f-2c7d0af730ab",
+      "name": "Send High Priority Alert",
+      "webhookId": "7e041d2c-29ee-42be-a3d4-1e7d3f619a75",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Re: {{ $('Prepare Support Ticket').item.json.subject }}",
+        "message": "={{ $('Prepare Support Ticket').item.json.draft_reply }}",
+        "options": {
+          "threadId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+          "sendTo": "={{ $('Prepare Support Ticket').item.json.customer_email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1712,
+        -352
+      ],
+      "id": "24ed4372-8d4b-4e2c-9994-7cad71febcea",
+      "name": "Create Critical Reply Draft",
+      "webhookId": "2d74ce86-1fb7-4de7-8bdc-f10be98db189",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Re: {{ $('Prepare Support Ticket').item.json.subject }}",
+        "message": "={{ $('Prepare Support Ticket').item.json.draft_reply }}",
+        "options": {
+          "threadId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+          "sendTo": "={{ $('Prepare Support Ticket').item.json.customer_email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1712,
+        16
+      ],
+      "id": "988ec7d9-8ee4-4984-b2d4-38a15c6693ad",
+      "name": "Create High Priority Reply Draft",
+      "webhookId": "2d74ce86-1fb7-4de7-8bdc-f10be98db189",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Re: {{ $('Prepare Support Ticket').item.json.subject }}",
+        "message": "={{ $('Prepare Support Ticket').item.json.draft_reply }}",
+        "options": {
+          "threadId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+          "sendTo": "={{ $('Prepare Support Ticket').item.json.customer_email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1712,
+        384
+      ],
+      "id": "1fc2e661-1580-4da2-93b9-0b566c68dc82",
+      "name": "Create Standard Reply Draft",
+      "webhookId": "2d74ce86-1fb7-4de7-8bdc-f10be98db189",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+        "labelIds": [
+          "Label_6058506561235027693"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        -352
+      ],
+      "id": "87c7451c-0676-4fcc-9db6-73e00c70655d",
+      "name": "Mark Critical Ticket Processed",
+      "webhookId": "ac0ad417-54c2-4621-8d50-56ad26725254",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+        "labelIds": [
+          "Label_6058506561235027693"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        16
+      ],
+      "id": "03d5d242-cce4-4baa-9e76-2b1b8f4e73c5",
+      "name": "Mark High Ticket Processed",
+      "webhookId": "ac0ad417-54c2-4621-8d50-56ad26725254",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+        "labelIds": [
+          "Label_6058506561235027693"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        384
+      ],
+      "id": "3e57b772-540a-4614-8224-c5f43e6ee412",
+      "name": "Mark Standard Ticket Processed",
+      "webhookId": "ac0ad417-54c2-4621-8d50-56ad26725254",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b68febc9-89ce-42c9-a5de-2ecef5de812e",
+              "leftValue": "={{ $('Prepare Support Ticket').item.json.category }}",
+              "rightValue": "spam",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "a07383c7-6afd-4510-8408-5a746d0f3ec8",
+      "name": "Is Spam?"
+    },
+    {
+      "parameters": {
+        "operation": "addLabels",
+        "messageId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+        "labelIds": [
+          "Label_8020253565544776480"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1296,
+        -160
+      ],
+      "id": "0e17d239-ff90-4dda-aa8e-ddb7f07089bf",
+      "name": "Apply Support-Spam Label",
+      "webhookId": "a40f7c51-9431-42db-a074-1442ba39910c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "removeLabels",
+        "messageId": "={{ $('Prepare Support Ticket').item.json.gmail_message_id }}",
+        "labelIds": [
+          "Label_7552219227143974386"
+        ]
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1456,
+        -208
+      ],
+      "id": "e1d5b88a-52c3-4371-bd0c-74aea3e55e11",
+      "name": "Remove Support Label",
+      "webhookId": "7ef54a1b-7771-471c-8d47-36db1dac5561",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Support Email": {
+      "main": [
+        [
+          {
+            "node": "Normalize Support Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Support Email": {
+      "main": [
+        [
+          {
+            "node": "AI Support Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Support Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Support Triage",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Support Triage Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Support Triage",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Support Triage": {
+      "main": [
+        [
+          {
+            "node": "Prepare Support Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Support Ticket": {
+      "main": [
+        [
+          {
+            "node": "Create Support Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Support Ticket": {
+      "main": [
+        [
+          {
+            "node": "Is Spam?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Ticket Priority": {
+      "main": [
+        [
+          {
+            "node": "Send Critical Support Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create Critical Reply Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send High Priority Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create High Priority Reply Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Standard Reply Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Critical Support Alert": {
+      "main": [
+        []
+      ]
+    },
+    "Create Critical Reply Draft": {
+      "main": [
+        [
+          {
+            "node": "Mark Critical Ticket Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create High Priority Reply Draft": {
+      "main": [
+        [
+          {
+            "node": "Mark High Ticket Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Standard Reply Draft": {
+      "main": [
+        [
+          {
+            "node": "Mark Standard Ticket Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Spam?": {
+      "main": [
+        [
+          {
+            "node": "Apply Support-Spam Label",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route by Ticket Priority",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Support-Spam Label": {
+      "main": [
+        [
+          {
+            "node": "Remove Support Label",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a13353a7-7aba-4036-986e-ded25baebad4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4d0a8e89713c2628a6bc650cbe92822eedfd9ff90476ad5ac2a05d52f89307c7"
+  },
+  "nodeGroups": [],
+  "id": "BGXaMOrRFlNEj4pg",
+  "tags": []
+}

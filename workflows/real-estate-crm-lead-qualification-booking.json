@@ -1,0 +1,2158 @@
+{
+  "name": "AI-Powered Real Estate CRM, Lead Qualification & Booking Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead = $json;\n\nconst missingFields = [];\n\nif (!lead.fullName) missingFields.push('fullName');\nif (!lead.email) missingFields.push('email');\nif (!lead.phone) missingFields.push('phone');\nif (!lead.leadType) missingFields.push('leadType');\nif (!lead.preferredLocation) missingFields.push('preferredLocation');\nif (!lead.budgetRange) missingFields.push('budgetRange');\nif (!lead.timeframe) missingFields.push('timeframe');\n\nconst emailValid =\n  /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(lead.email);\n\nif (!emailValid) {\n  missingFields.push('validEmail');\n}\n\nreturn {\n  json: {\n    ...lead,\n    isValid: missingFields.length === 0,\n    validationErrors: missingFields\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        16
+      ],
+      "id": "600ccf71-0c62-4ed7-875a-f774a42e5f93",
+      "name": "Validate Lead Data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "9fd596a3-69ac-42fe-adc5-f22735cd2823",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        592,
+        16
+      ],
+      "id": "bf30bd56-3b90-4ebf-a3b6-60329cdbe250",
+      "name": "Is Lead Valid?"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead = $json;\n\nlet score = 0;\nconst reasons = [];\n\n// Purchase timeframe: maximum 30 points\nconst timeframeScores = {\n  'Within 30 days': 30,\n  'Within 1–3 months': 25,\n  'Within 3–6 months': 15,\n  'More than 6 months': 8,\n  'Just researching': 0\n};\n\nconst timeframePoints = timeframeScores[lead.timeframe] ?? 0;\nscore += timeframePoints;\n\nif (timeframePoints >= 25) {\n  reasons.push('Strong purchase timeframe');\n} else if (timeframePoints === 0) {\n  reasons.push('No immediate purchase timeframe');\n}\n\n// Financing: maximum 25 points\nconst financingScores = {\n  'Cash buyer': 25,\n  'Pre-approved for a loan': 23,\n  'Planning to apply for a loan': 12,\n  'Not yet sure': 4\n};\n\nconst financingPoints =\n  financingScores[lead.financingStatus] ?? 0;\n\nscore += financingPoints;\n\nif (financingPoints >= 23) {\n  reasons.push('Financing is ready');\n} else if (financingPoints <= 4) {\n  reasons.push('Financing is not confirmed');\n}\n\n// Budget: maximum 20 points\nconst budgetScores = {\n  'Above PHP 10 million': 20,\n  'PHP 5 million – PHP 10 million': 18,\n  'PHP 2 million – PHP 5 million': 14,\n  'Below PHP 2 million': 8,\n  'Not sure yet': 2\n};\n\nconst budgetPoints =\n  budgetScores[lead.budgetRange] ?? 0;\n\nscore += budgetPoints;\n\nif (budgetPoints >= 18) {\n  reasons.push('High-value property budget');\n}\n\n// Lead intent: maximum 15 points\nconst leadTypeScores = {\n  'Buy a property': 15,\n  'Sell a property': 15,\n  'Rent a property': 8,\n  'Just researching': 0\n};\n\nscore += leadTypeScores[lead.leadType] ?? 0;\n\n// Agent status: maximum 10 points\nif (\n  lead.hasAgent === 'No' ||\n  lead.hasAgent === false ||\n  lead.hasAgent === 'false'\n) {\n  score += 10;\n  reasons.push('Not represented by another agent');\n} else {\n  reasons.push('Already working with an agent');\n}\n\nscore = Math.min(score, 100);\n\nlet temperature = 'Cold';\nlet priority = 'Low';\n\nif (score >= 70) {\n  temperature = 'Hot';\n  priority = 'High';\n} else if (score >= 40) {\n  temperature = 'Warm';\n  priority = 'Medium';\n}\n\nreturn {\n  json: {\n    ...lead,\n    leadScore: score,\n    leadTemperature: temperature,\n    priority,\n    qualificationReason: reasons.join('; '),\n    opportunityName:\n      `${lead.fullName} – ${lead.propertyType || 'Property Inquiry'}`,\n    opportunityValue:\n      lead.budgetRange === 'Above PHP 10 million'\n        ? 10000000\n        : lead.budgetRange === 'PHP 5 million – PHP 10 million'\n          ? 5000000\n          : lead.budgetRange === 'PHP 2 million – PHP 5 million'\n            ? 2000000\n            : lead.budgetRange === 'Below PHP 2 million'\n              ? 1000000\n              : 0\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        0
+      ],
+      "id": "aa379a94-e772-404d-b796-518f747041f5",
+      "name": "Calculate Lead Score"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/contacts/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n{\n  locationId: \"Aya2NcoxDw94XmqnSYta\",\n  firstName: $json.firstName,\n  lastName: $json.lastName,\n  name: $json.fullName,\n  email: $json.email,\n  phone: $json.phone,\n  source: $json.source,\n  tags: [\n    \"real-estate-lead\",\n    $json.leadTemperature.toLowerCase() + \"-lead\",\n    $json.leadType.toLowerCase().replaceAll(\" \", \"-\")\n  ]\n}\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "18ee0796-30a4-4508-a34f-45c0740c8f95",
+      "name": "Upsert GoHighLevel Contact",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FszKbGxpydq1r8Ms",
+          "name": "Go high level header api"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://services.leadconnectorhq.com/opportunities/upsert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n{\n  pipelineId: \"jmJiX8L62rBUhHCn4FgL\",\n  pipelineStageId: \"2b4c2934-9bca-4ee6-834e-78afe3da5557\",\n  locationId: \"Aya2NcoxDw94XmqnSYta\",\n  contactId: $json.contact?.id || $json.id,\n  name: $(\"Calculate Lead Score\").item.json.opportunityName,\n  status: \"open\",\n  monetaryValue: $(\"Calculate Lead Score\").item.json.opportunityValue,\n  source: \"Typeform\",\n  assignedTo: null\n}\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1888,
+        0
+      ],
+      "id": "d4b223e5-5eb0-4c33-99f2-3507140ef141",
+      "name": "Upsert GoHighLevel Opportunity",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FszKbGxpydq1r8Ms",
+          "name": "Go high level header api"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $(\"Calculate Lead Score\").item.json.leadTemperature }}",
+                    "rightValue": "Hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "3d466240-85c8-479e-8948-9f73f66f7bbd"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "45539b87-274f-405b-96df-79099988d4a5",
+                    "leftValue": "={{ $(\"Calculate Lead Score\").item.json.leadTemperature }}",
+                    "rightValue": "Warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "ec625ef2-2345-46a8-80bc-df2ddafb05fb",
+                    "leftValue": "={{ $(\"Calculate Lead Score\").item.json.leadTemperature }}",
+                    "rightValue": "Cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Cold"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        2448,
+        0
+      ],
+      "id": "dd266566-7239-406c-8901-65eb147e423b",
+      "name": "Route by Lead Temperature"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCLGRUBGC",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads"
+        },
+        "text": "=🟡 *WARM REAL ESTATE LEAD*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Intent:* {{ $(\"Add Booking Details\").item.json.leadType }}\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n*Timeframe:* {{ $(\"Add Booking Details\").item.json.timeframe }}\n*Financing:* {{ $(\"Add Booking Details\").item.json.financingStatus }}\n\n*Score:* {{ $(\"Add Booking Details\").item.json.leadScore }}/100\n\n*AI Summary*\n{{ $(\"Add Booking Details\").item.json.leadSummary }}\n\n*Recommended Action*\n{{ $(\"Add Booking Details\").item.json.agentAction }}\n\n✅ Personalized acknowledgment email sent.\n📅 Follow up within one business day.\n",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        2640,
+        16
+      ],
+      "id": "75eb8ef2-0e38-40a2-997c-41737e932c31",
+      "name": "Notify Slack – Warm Lead",
+      "webhookId": "0308360e-cbb9-412a-8fa0-fb2f1e1c2f41",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCLGRUBGC",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads"
+        },
+        "text": "=🔥 *HOT REAL ESTATE LEAD*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Intent:* {{ $(\"Add Booking Details\").item.json.leadType }}\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n*Timeframe:* {{ $(\"Add Booking Details\").item.json.timeframe }}\n*Financing:* {{ $(\"Add Booking Details\").item.json.financingStatus }}\n\n*Score:* {{ $(\"Add Booking Details\").item.json.leadScore }}/100\n\n*AI Summary*\n{{ $(\"Add Booking Details\").item.json.leadSummary }}\n\n*Recommended Action*\n{{ $(\"Add Booking Details\").item.json.agentAction }}\n\n✅ Personalized acknowledgment email sent.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        2640,
+        -176
+      ],
+      "id": "5b6159a8-337b-4f93-80dc-f004ffddeda7",
+      "name": "Notify Slack – Hot Lead",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCLGRUBGC",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads"
+        },
+        "text": "=🔵 *COLD REAL ESTATE LEAD*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Intent:* {{ $(\"Add Booking Details\").item.json.leadType }}\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n*Timeframe:* {{ $(\"Add Booking Details\").item.json.timeframe }}\n*Financing:* {{ $(\"Add Booking Details\").item.json.financingStatus }}\n\n*Score:* {{ $(\"Add Booking Details\").item.json.leadScore }}/100\n\n*AI Summary*\n{{ $(\"Add Booking Details\").item.json.leadSummary }}\n\n*Recommended Action*\n{{ $(\"Add Booking Details\").item.json.agentAction }}\n\n✅ Personalized acknowledgment email sent.\n🌱 Add this lead to a long-term nurture sequence.\n",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        2640,
+        192
+      ],
+      "id": "cf0a0787-14e4-4251-ba57-0f991a71e1d2",
+      "name": "Notify Slack – Cold Lead",
+      "webhookId": "fb30a920-70c1-42f7-9066-04082b4890d7",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        992,
+        176
+      ],
+      "id": "4f71b230-5320-473e-801c-85f4518e64cd",
+      "name": "OpenAI – Real Estate Writer",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "SprJ3CwPl8DQwKpM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=={{ `\nYou are a professional real estate sales assistant.\n\nCreate an internal lead summary and a personalized first-response email based only on the lead data below.\n\nLEAD INFORMATION\n\nName: ${$json.fullName}\nLead intent: ${$json.leadType}\nPreferred location: ${$json.preferredLocation}\nProperty type: ${$json.propertyType}\nBudget: ${$json.budgetRange}\nPurchase timeframe: ${$json.timeframe}\nFinancing status: ${$json.financingStatus}\nBedrooms: ${$json.bedrooms}\nAlready working with an agent: ${$json.hasAgent}\nAdditional requirements: ${$json.requirements || \"None provided\"}\n\nQUALIFICATION\n\nLead score: ${$json.leadScore}/100\nLead temperature: ${$json.leadTemperature}\nQualification reason: ${$json.qualificationReason}\n\nINSTRUCTIONS\n\n1. Write a concise internal summary for the real estate agent.\n2. Write a professional email subject.\n3. Write a warm, personalized email response.\n4. Mention the buyer's preferred location, property type, and timeframe naturally.\n5. Do not claim that a matching property is already available.\n6. Do not promise loan approval, pricing, availability, or guaranteed results.\n7. Ask no more than two useful follow-up questions.\n8. Do not mention lead scores, AI, automation, CRM, or internal qualification.\n9. End the email with:\n\nBest regards,\nSimon\nReal Estate Team\n\n10. Recommend the most appropriate next action for the agent.\n\nReturn the requested structured fields only.\n` }}",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        992,
+        0
+      ],
+      "id": "1d89f1b2-ffd5-4b3d-9d8e-39a41e34b6c0",
+      "name": "Generate AI Lead Response"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"leadSummary\": {\n      \"type\": \"string\",\n      \"description\": \"A concise internal summary of the lead for the real estate agent.\"\n    },\n    \"emailSubject\": {\n      \"type\": \"string\",\n      \"description\": \"A professional personalized email subject.\"\n    },\n    \"emailBody\": {\n      \"type\": \"string\",\n      \"description\": \"A warm personalized plain-text email response.\"\n    },\n    \"agentAction\": {\n      \"type\": \"string\",\n      \"description\": \"The recommended next action for the real estate agent.\"\n    }\n  },\n  \"required\": [\n    \"leadSummary\",\n    \"emailSubject\",\n    \"emailBody\",\n    \"agentAction\"\n  ],\n  \"additionalProperties\": false\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1136,
+        176
+      ],
+      "id": "2390959d-8c97-43a5-9390-cc6ace29ca36",
+      "name": "Parse Lead Response"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "861e2979-f1cf-426b-a926-a85fe64d8ed4",
+              "name": "leadSummary",
+              "value": "={{ $json.output.leadSummary }}",
+              "type": "string"
+            },
+            {
+              "id": "0f707fb9-48c2-4bfa-8cff-8789758ab015",
+              "name": "emailSubject",
+              "value": "={{ $json.output.emailSubject }}",
+              "type": "string"
+            },
+            {
+              "id": "38b5f872-525d-4651-9b92-3b6f99f57c0e",
+              "name": "emailBody",
+              "value": "={{ $json.output.emailBody }}",
+              "type": "string"
+            },
+            {
+              "id": "afba9561-677f-419e-b804-c1386ca7e297",
+              "name": "agentAction",
+              "value": "={{ $json.output.agentAction }}",
+              "type": "string"
+            },
+            {
+              "id": "04a21ce1-eb60-438d-a2e2-3f763e1a6489",
+              "name": "fullName",
+              "value": "={{ $(\"Calculate Lead Score\").item.json.fullName }}",
+              "type": "string"
+            },
+            {
+              "id": "2b985ae1-abe0-45cf-8784-6868adf91f50",
+              "name": "firstName",
+              "value": "={{ $('Calculate Lead Score').item.json.firstName }}",
+              "type": "string"
+            },
+            {
+              "id": "242dd80c-662a-46f8-ab4d-0e9c4137a5d4",
+              "name": "lastName",
+              "value": "={{ $('Calculate Lead Score').item.json.lastName }}",
+              "type": "string"
+            },
+            {
+              "id": "64522487-47cc-4b0d-bd87-52b192a3b0b1",
+              "name": "email",
+              "value": "={{ $('Calculate Lead Score').item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "018731d9-23c5-4e54-b755-b6b9bdd34fd7",
+              "name": "phone",
+              "value": "={{ $('Calculate Lead Score').item.json.phone }}",
+              "type": "string"
+            },
+            {
+              "id": "7e134820-0957-46f9-be1c-69d00b7fb048",
+              "name": "leadType",
+              "value": "={{ $('Calculate Lead Score').item.json.leadType }}",
+              "type": "string"
+            },
+            {
+              "id": "7a5920ed-80fd-4897-bf9b-5db9caa8cae3",
+              "name": "preferredLocation",
+              "value": "={{ $('Calculate Lead Score').item.json.preferredLocation }}",
+              "type": "string"
+            },
+            {
+              "id": "0a58a43d-19fd-474c-a536-4deb1ac6f955",
+              "name": "propertyType",
+              "value": "={{ $('Calculate Lead Score').item.json.propertyType }}",
+              "type": "string"
+            },
+            {
+              "id": "561f5315-c69a-42c6-869c-ba97fd62bcea",
+              "name": "budgetRange",
+              "value": "={{ $('Calculate Lead Score').item.json.budgetRange }}",
+              "type": "string"
+            },
+            {
+              "id": "8df507a3-2391-4f75-b44b-2893830c1f57",
+              "name": "timeframe",
+              "value": "={{ $('Calculate Lead Score').item.json.timeframe }}",
+              "type": "string"
+            },
+            {
+              "id": "df6eb905-478e-4a3b-8023-2258b8976523",
+              "name": "financingStatus",
+              "value": "={{ $('Calculate Lead Score').item.json.financingStatus }}",
+              "type": "string"
+            },
+            {
+              "id": "0a66ddc2-2029-4b50-9da6-5e32512d3a24",
+              "name": "bedrooms",
+              "value": "={{ $('Calculate Lead Score').item.json.bedrooms }}",
+              "type": "string"
+            },
+            {
+              "id": "00309fc5-0dad-4cb6-b99b-502a0c155966",
+              "name": "hasAgent",
+              "value": "={{ $('Calculate Lead Score').item.json.hasAgent }}",
+              "type": "string"
+            },
+            {
+              "id": "32b27a44-1a5f-488e-a294-bea18604e0e0",
+              "name": "requirements",
+              "value": "={{ $('Calculate Lead Score').item.json.requirements }}",
+              "type": "string"
+            },
+            {
+              "id": "c1798e41-38d1-4c43-ae0d-735b348cda94",
+              "name": "leadScore",
+              "value": "={{ $('Calculate Lead Score').item.json.leadScore }}",
+              "type": "string"
+            },
+            {
+              "id": "2224c3ad-eac6-41f2-8166-187e9a6a7f85",
+              "name": "leadTemperature",
+              "value": "={{ $('Calculate Lead Score').item.json.leadTemperature }}",
+              "type": "string"
+            },
+            {
+              "id": "b42b41a9-e64c-4a69-a3d4-407ce00a133a",
+              "name": "qualificationReason",
+              "value": "={{ $('Calculate Lead Score').item.json.qualificationReason }}",
+              "type": "string"
+            },
+            {
+              "id": "5ca0a1c3-83b8-4f27-860b-caf61956512a",
+              "name": "opportunityName",
+              "value": "={{ $('Calculate Lead Score').item.json.opportunityName }}",
+              "type": "string"
+            },
+            {
+              "id": "af4f4d23-dca9-404a-98e8-3864161a4dd4",
+              "name": "opportunityValue",
+              "value": "={{ $('Calculate Lead Score').item.json.opportunityValue }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1312,
+        0
+      ],
+      "id": "c2e53415-a888-4d72-98f9-5507caa135d7",
+      "name": "Prepare AI Lead Data"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2f40ffd8-8396-4af0-9120-b7b1dfb86508",
+              "leftValue": "={{ $(\"Add Booking Details\").item.json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "6465ca0c-903b-417f-8de2-eab2e765ad15",
+              "leftValue": "={{ $(\"Add Booking Details\").item.json.emailBody }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": "={{ false }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2080,
+        0
+      ],
+      "id": "d800fa29-7c35-4740-bfd6-0d5a3962e991",
+      "name": "Can Send Lead Email?"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Add Booking Details\").item.json.email }}",
+        "subject": "={{ $(\"Add Booking Details\").item.json.emailSubject }}",
+        "emailType": "text",
+        "message": "={{ $(\"Add Booking Details\").item.json.emailBody }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2272,
+        -112
+      ],
+      "id": "71df4a8d-0830-4203-aaac-6b85ecc5756b",
+      "name": "Send Personalized Lead Email",
+      "webhookId": "9c999bb4-4a63-4ce1-9d00-723dc5cee429",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "67d12c61-9e12-4638-b37b-6b44e9a1447d",
+              "name": "bookingUrl",
+              "value": "https://api.leadconnectorhq.com/widget/booking/4rXcxUkw7Fyq11fp8Lq6",
+              "type": "string"
+            },
+            {
+              "id": "7450d3f7-bdba-4d9c-9c89-70a8eb96517c",
+              "name": "bookingDuration",
+              "value": "30 minutes",
+              "type": "string"
+            },
+            {
+              "id": "8f2c2a1e-63c3-46f7-98fb-932d74c36eed",
+              "name": "bookingType",
+              "value": "Property consultation",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1504,
+        0
+      ],
+      "id": "3a64fbaa-bddd-4f5b-9947-2bb6c1da841f",
+      "name": "Add Booking Details"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Add Booking Details\").item.json.email }}",
+        "subject": "={{ `Schedule Your ${$(\"Add Booking Details\").item.json.propertyType} Consultation` }}",
+        "emailType": "text",
+        "message": "=Hi {{ $(\"Add Booking Details\").item.json.firstName }},  Thank you again for sharing the details of your property search in {{ $(\"Add Booking Details\").item.json.preferredLocation }}.  Based on your preferred timeframe and requirements, the next step is a short property consultation. During the call, we can discuss your priorities, preferred areas, must-have features, and the most suitable approach for your search.  You can select a convenient time using the link below:  \n{{ $(\"Add Booking Details\").item.json.bookingUrl }}  \nThe consultation will take approximately \n\nBest regards, \nSimon Real Estate Team",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2832,
+        -176
+      ],
+      "id": "20f858c5-35d2-4d43-b7dc-cb2d2bb0bb5d",
+      "name": "Send Hot Lead Booking Invitation",
+      "webhookId": "8db77ba0-53fc-4e42-aec3-1e3081750175",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3024,
+        -176
+      ],
+      "id": "5b35a1f9-8dc3-4f65-a5de-69ef4aeaf96a",
+      "name": "Wait 1 Day – Hot Lead",
+      "webhookId": "5d3a5a03-c74b-40ac-bc15-fe3739f92810"
+    },
+    {
+      "parameters": {
+        "url": "={{\n  'https://services.leadconnectorhq.com/contacts/' +\n  (\n    $(\"Upsert GoHighLevel Contact\").item.json.contact?.id ||\n    $(\"Upsert GoHighLevel Contact\").item.json.id\n  ) +\n  '/appointments'\n}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "Aya2NcoxDw94XmqnSYta"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3200,
+        -176
+      ],
+      "id": "c52ef652-693f-45f1-a781-f30f08a3225c",
+      "name": "Check Hot Lead Appointment",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FszKbGxpydq1r8Ms",
+          "name": "Go high level header api"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cd4bbbfe-f1dc-4f5c-b244-d9561170c7af",
+              "leftValue": "={{ $json.hasAppointment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3584,
+        -176
+      ],
+      "id": "d68e47ca-40e9-4160-8bb3-d9a08a1e277f",
+      "name": "Has Hot Lead Booked?"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $json;\n\n// HighLevel API responses may store appointments under\n// appointments, events, data, or directly as an array.\nlet appointments = [];\n\nif (Array.isArray(response)) {\n  appointments = response;\n} else if (Array.isArray(response.appointments)) {\n  appointments = response.appointments;\n} else if (Array.isArray(response.events)) {\n  appointments = response.events;\n} else if (Array.isArray(response.data)) {\n  appointments = response.data;\n} else if (response.appointment) {\n  appointments = [response.appointment];\n}\n\nconst activeAppointments = appointments.filter((appointment) => {\n  const status = String(\n    appointment.appointmentStatus ??\n    appointment.status ??\n    ''\n  ).toLowerCase();\n\n  return ![\n    'cancelled',\n    'canceled',\n    'invalid'\n  ].includes(status);\n});\n\nreturn {\n  json: {\n    hasAppointment: activeAppointments.length > 0,\n    appointmentCount: activeAppointments.length,\n    appointments: activeAppointments\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3392,
+        -176
+      ],
+      "id": "e7ae86fa-f01e-4360-b5c4-4002e3092568",
+      "name": "Detect Hot Appointment"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Add Booking Details\").item.json.email }}",
+        "subject": "Final Follow-Up on Your Property Consultation",
+        "emailType": "text",
+        "message": "=Hi {{ $(\"Add Booking Details\").item.json.firstName }},\n\nI wanted to make one final follow-up regarding your {{ $(\"Add Booking Details\").item.json.propertyType }} search in {{ $(\"Add Booking Details\").item.json.preferredLocation }}.\n\nYou can still schedule a consultation using the link below whenever the timing is right:\n\n{{ $(\"Add Booking Details\").item.json.bookingUrl }}\n\nIf your plans, preferred location, budget, or timeframe have changed, feel free to reply and let me know. I will be happy to update your requirements accordingly.\n\nBest regards,\nSimon Real Estate Team",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        4768,
+        -128
+      ],
+      "id": "2bd24c8b-89c0-42eb-b2b4-f1bc436659bd",
+      "name": "Send Final Hot Follow-Up",
+      "webhookId": "0598fb17-390e-4f13-868a-71a2073b973b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCX3E7TEY",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads-not-booked-consultation"
+        },
+        "text": "=⚠️ *HOT LEAD HAS NOT BOOKED*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Score:* {{ $(\"Add Booking Details\").item.json.leadScore }}/100\n\nThe lead received:\n• Initial booking invitation\n• First booking reminder\n• Final follow-up\n\n*Recommended action:*\nCall the lead directly or send a personal message.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        5712,
+        0
+      ],
+      "id": "e9fde1d6-a772-4445-8a18-d0f6e667a169",
+      "name": "Notify Slack – Hot Lead Not Booked",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2832,
+        16
+      ],
+      "id": "124786bb-eefc-42a0-8516-b2820aa2d2e6",
+      "name": "Wait 1 Day – Warm Lead",
+      "webhookId": "0b4a9ec6-313e-46e0-a4f9-99e6aba0cdc0"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Add Booking Details\").item.json.email }}",
+        "subject": "Next Steps for Your Property Search",
+        "emailType": "text",
+        "message": "=Hi {{ $(\"Add Booking Details\").item.json.firstName }},  Thank you for sharing the details of your property search in {{ $(\"Add Booking Details\").item.json.preferredLocation }}.  When you are ready, we can arrange a short consultation to discuss your preferred property type, ideal location, financing plans, and purchase timeframe.  You can choose a convenient time using the link below:  {{ $(\"Add Booking Details\").item.json.bookingUrl }}  The consultation will take approximately {{ $(\"Add Booking Details\").item.json.bookingDuration }}.  \n\nBest regards, \nSimon Real Estate Team",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3008,
+        16
+      ],
+      "id": "8489c8a6-b2e6-4416-aa91-233ff48524bd",
+      "name": "Send Warm Lead Booking Invitation",
+      "webhookId": "a25ca340-b542-46a6-93ab-bc11e88193be",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{\n  'https://services.leadconnectorhq.com/contacts/' +\n  (\n    $(\"Upsert GoHighLevel Contact\").item.json.contact?.id ||\n    $(\"Upsert GoHighLevel Contact\").item.json.id\n  ) +\n  '/appointments'\n}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "Aya2NcoxDw94XmqnSYta"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3200,
+        16
+      ],
+      "id": "1ac950f3-ebf8-49f1-bace-fd495f540ce8",
+      "name": "Check Warm Lead Appointment",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FszKbGxpydq1r8Ms",
+          "name": "Go high level header api"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $json;\n\n// HighLevel API responses may store appointments under\n// appointments, events, data, or directly as an array.\nlet appointments = [];\n\nif (Array.isArray(response)) {\n  appointments = response;\n} else if (Array.isArray(response.appointments)) {\n  appointments = response.appointments;\n} else if (Array.isArray(response.events)) {\n  appointments = response.events;\n} else if (Array.isArray(response.data)) {\n  appointments = response.data;\n} else if (response.appointment) {\n  appointments = [response.appointment];\n}\n\nconst activeAppointments = appointments.filter((appointment) => {\n  const status = String(\n    appointment.appointmentStatus ??\n    appointment.status ??\n    ''\n  ).toLowerCase();\n\n  return ![\n    'cancelled',\n    'canceled',\n    'invalid'\n  ].includes(status);\n});\n\nreturn {\n  json: {\n    hasAppointment: activeAppointments.length > 0,\n    appointmentCount: activeAppointments.length,\n    appointments: activeAppointments\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3392,
+        16
+      ],
+      "id": "6e3b9ae4-5bd6-4617-8474-ebf7816237a7",
+      "name": "Detect Warm Appointment"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cd4bbbfe-f1dc-4f5c-b244-d9561170c7af",
+              "leftValue": "={{ $json.hasAppointment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        3584,
+        16
+      ],
+      "id": "67f9f754-53c2-4646-8ace-94d29dd1547f",
+      "name": "Warm Lead Booked?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4032,
+        0
+      ],
+      "id": "6f81ac56-fe8c-47fa-9048-e8c87e6dd225",
+      "name": "Warm Lead Appointment Confirmed"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCTDF0L6N",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads-booked-consultation"
+        },
+        "text": "=✅ *HOT LEAD BOOKED A CONSULTATION*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n\nThe lead has booked a consultation.\n\n*Next action:* Review the lead details and prepare for the call.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        3824,
+        -416
+      ],
+      "id": "ef1c7e1f-38cf-44ab-a1ca-aa1d3a32f3ae",
+      "name": "Notify Slack – Hot Lead Booked",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCLGRUBGC",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads"
+        },
+        "text": "=✅ *WARM LEAD BOOKED A CONSULTATION*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n\nThe lead has booked a consultation.\n\n*Next action:* Review the lead details and prepare for the call.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        3824,
+        0
+      ],
+      "id": "f964e89f-c0a6-4449-ba83-a2012432ab1d",
+      "name": "Notify Slack – Warm Lead Booked",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4016,
+        -416
+      ],
+      "id": "787c087a-6716-4b80-80a8-98b963df3095",
+      "name": "Hot Lead Appointment Confirmed"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const payload = $json;\nconst data = payload.body?.data;\n\nif (!data) {\n  throw new Error('Tally submission data was not found at $json.body.data');\n}\n\nconst fields = Array.isArray(data.fields) ? data.fields : [];\nconst answers = {};\n\n// Convert Tally fields into:\n//\n// {\n//   \"Full name\": \"Metro Shiner\",\n//   \"Property type\": \"Condominium\"\n// }\nfor (const field of fields) {\n  const label = String(field.label || '').trim();\n  let value = field.value ?? '';\n\n  // Tally returns multiple-choice answers as option IDs.\n  // Convert those IDs into their readable option text.\n  if (\n    Array.isArray(value) &&\n    Array.isArray(field.options)\n  ) {\n    value = value\n      .map((selectedId) => {\n        const selectedOption = field.options.find(\n          (option) => option.id === selectedId\n        );\n\n        return selectedOption?.text || selectedId;\n      })\n      .join(', ');\n  } else if (Array.isArray(value)) {\n    value = value.join(', ');\n  }\n\n  if (label) {\n    answers[label] = value;\n  }\n}\n\nconst fullName = String(\n  answers['Full name'] || ''\n).trim();\n\nconst nameParts = fullName\n  .split(/\\s+/)\n  .filter(Boolean);\n\nconst hasAgent = String(\n  answers['Are you already working with another agent?'] || ''\n).trim();\n\nreturn {\n  json: {\n    submissionId:\n      data.submissionId ||\n      data.responseId ||\n      `lead-${Date.now()}`,\n\n    submittedAt:\n      data.createdAt ||\n      payload.body?.createdAt ||\n      new Date().toISOString(),\n\n    fullName,\n\n    firstName:\n      nameParts[0] || '',\n\n    lastName:\n      nameParts.length > 1\n        ? nameParts.slice(1).join(' ')\n        : '',\n\n    email: String(\n      answers['Email address'] || ''\n    )\n      .trim()\n      .toLowerCase(),\n\n    phone: String(\n      answers['Phone number'] || ''\n    )\n      .replace(/\\s+/g, '')\n      .trim(),\n\n    leadType: String(\n      answers['Are you looking to buy or sell?'] || ''\n    ).trim(),\n\n    preferredLocation: String(\n      answers['Preferred location'] || ''\n    ).trim(),\n\n    propertyType: String(\n      answers['Property type'] || ''\n    ).trim(),\n\n    budgetRange: String(\n      answers['Budget range'] || ''\n    ).trim(),\n\n    timeframe: String(\n      answers['When are you planning to purchase?'] || ''\n    ).trim(),\n\n    financingStatus: String(\n      answers['Financing status'] || ''\n    ).trim(),\n\n    bedrooms: String(\n      answers['Number of bedrooms'] || ''\n    ).trim(),\n\n    hasAgent,\n\n    requirements: String(\n      answers['Additional requirements'] || ''\n    ).trim(),\n\n    source: 'Tally – Property Buyer Consultation',\n\n    tallyFormId: data.formId || '',\n    tallyFormName: data.formName || '',\n    tallyRespondentId: data.respondentId || ''\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        16
+      ],
+      "id": "e51bfc37-ab24-472d-952b-076af530f671",
+      "name": "Normalize Tally Lead"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "property-buyer-lead",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        16
+      ],
+      "id": "81e8b924-39bb-4db7-befb-18a3f3579911",
+      "name": "Property Inquiry Submitted",
+      "webhookId": "202a711c-123b-46cc-8839-a8e282f2d6dc"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCX3E7TEY",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads-not-booked-consultation"
+        },
+        "text": "=⚠️ *WARM LEAD HAS NOT BOOKED*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Score:* {{ $(\"Add Booking Details\").item.json.leadScore }}/100\n\nThe lead received:\n• Initial booking invitation\n• First booking reminder\n• Final follow-up\n\n*Recommended action:*\nCall the lead directly or send a personal message.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        4816,
+        272
+      ],
+      "id": "ec2b620e-bab2-40ab-9f39-0ba4600ae997",
+      "name": "Notify Slack – Warm Lead Not Booked",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCTDF0L6N",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads-booked-consultation"
+        },
+        "text": "=✅ *HOT LEAD BOOKED A CONSULTATION*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n\nThe lead has booked a consultation.\n\n*Next action:* Review the lead details and prepare for the call.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        4768,
+        -336
+      ],
+      "id": "51312c68-1794-491e-a149-6bb1e6e49086",
+      "name": "Notify Slack – Hot Lead Booked1",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4960,
+        -128
+      ],
+      "id": "111debf6-3bd7-46ef-aa42-e5235d811f70",
+      "name": "Wait 1 day - Final Hot Follow up Lead",
+      "webhookId": "96e624d6-e906-41f1-a4c3-7ccbe9d7b6c7"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Add Booking Details\").item.json.email }}",
+        "subject": "Choose a Convenient Time for Your Property Consultation",
+        "emailType": "text",
+        "message": "=Hi {{ $(\"Add Booking Details\").item.json.firstName }},  I wanted to follow up regarding your property search in {{ $(\"Add Booking Details\").item.json.preferredLocation }}.  When convenient, you can schedule a short consultation using the link below:  {{ $(\"Add Booking Details\").item.json.bookingUrl\n}}  During the call, we can clarify your preferred location, property requirements, budget considerations, and next steps.  There is no obligation, and you can select whichever available time works best for you.  \n\nBest regards, \nSimon Real Estate Team",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3824,
+        -208
+      ],
+      "id": "eaec0b60-a339-424f-8b41-f8a6ea994f4c",
+      "name": "Send Follow up Hot Booking Reminder",
+      "webhookId": "0598fb17-390e-4f13-868a-71a2073b973b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{\n  'https://services.leadconnectorhq.com/contacts/' +\n  (\n    $(\"Upsert GoHighLevel Contact\").item.json.contact?.id ||\n    $(\"Upsert GoHighLevel Contact\").item.json.id\n  ) +\n  '/appointments'\n}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "Aya2NcoxDw94XmqnSYta"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4208,
+        -208
+      ],
+      "id": "ecabf8d9-444b-48b9-861e-8162d9348618",
+      "name": "Detect Follow up Hot Appointment Check",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FszKbGxpydq1r8Ms",
+          "name": "Go high level header api"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $json;\n\n// HighLevel API responses may store appointments under\n// appointments, events, data, or directly as an array.\nlet appointments = [];\n\nif (Array.isArray(response)) {\n  appointments = response;\n} else if (Array.isArray(response.appointments)) {\n  appointments = response.appointments;\n} else if (Array.isArray(response.events)) {\n  appointments = response.events;\n} else if (Array.isArray(response.data)) {\n  appointments = response.data;\n} else if (response.appointment) {\n  appointments = [response.appointment];\n}\n\nconst activeAppointments = appointments.filter((appointment) => {\n  const status = String(\n    appointment.appointmentStatus ??\n    appointment.status ??\n    ''\n  ).toLowerCase();\n\n  return ![\n    'cancelled',\n    'canceled',\n    'invalid'\n  ].includes(status);\n});\n\nreturn {\n  json: {\n    hasAppointment: activeAppointments.length > 0,\n    appointmentCount: activeAppointments.length,\n    appointments: activeAppointments\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        -208
+      ],
+      "id": "be9b87c9-5c69-4372-bc54-092b6704f8fa",
+      "name": "Detect Follow up Hot Appointment"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d329c15f-a2d1-4b94-8944-21ce1f442558",
+              "leftValue": "={{ $json.hasAppointment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4576,
+        -208
+      ],
+      "id": "b80e56bf-2e9e-4955-af78-5ad369db396f",
+      "name": "Has Follow up Hot Lead Booked?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4992,
+        -336
+      ],
+      "id": "851479e8-eeca-47be-8f55-16466e71703f",
+      "name": "Follow up Hot Lead Appointment Confirmed"
+    },
+    {
+      "parameters": {
+        "url": "={{\n  'https://services.leadconnectorhq.com/contacts/' +\n  (\n    $(\"Upsert GoHighLevel Contact\").item.json.contact?.id ||\n    $(\"Upsert GoHighLevel Contact\").item.json.id\n  ) +\n  '/appointments'\n}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "Aya2NcoxDw94XmqnSYta"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        5152,
+        -128
+      ],
+      "id": "f5b40230-328b-4ce9-ab1a-16b009e6a3df",
+      "name": " Final Hot Follow Up Appointment Check1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FszKbGxpydq1r8Ms",
+          "name": "Go high level header api"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $json;\n\n// HighLevel API responses may store appointments under\n// appointments, events, data, or directly as an array.\nlet appointments = [];\n\nif (Array.isArray(response)) {\n  appointments = response;\n} else if (Array.isArray(response.appointments)) {\n  appointments = response.appointments;\n} else if (Array.isArray(response.events)) {\n  appointments = response.events;\n} else if (Array.isArray(response.data)) {\n  appointments = response.data;\n} else if (response.appointment) {\n  appointments = [response.appointment];\n}\n\nconst activeAppointments = appointments.filter((appointment) => {\n  const status = String(\n    appointment.appointmentStatus ??\n    appointment.status ??\n    ''\n  ).toLowerCase();\n\n  return ![\n    'cancelled',\n    'canceled',\n    'invalid'\n  ].includes(status);\n});\n\nreturn {\n  json: {\n    hasAppointment: activeAppointments.length > 0,\n    appointmentCount: activeAppointments.length,\n    appointments: activeAppointments\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5328,
+        -128
+      ],
+      "id": "e54460e7-2496-4bd2-b4da-8b84719e2cbd",
+      "name": "Detect Final Follow Up Hot Appointment1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "d329c15f-a2d1-4b94-8944-21ce1f442558",
+              "leftValue": "={{ $json.hasAppointment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        5520,
+        -128
+      ],
+      "id": "f49cf9ad-0765-49e5-b0bd-65f2d73f4bf7",
+      "name": "Has Final Follow up Hot Lead Booked?"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCTDF0L6N",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads-booked-consultation"
+        },
+        "text": "=✅ *HOT LEAD BOOKED A CONSULTATION*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n\nThe lead has booked a consultation.\n\n*Next action:* Review the lead details and prepare for the call.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        5712,
+        -224
+      ],
+      "id": "5c24b620-b7ce-4e34-932b-dd645acd543f",
+      "name": "Notify Slack – Hot Lead Booked2",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5024,
+        96
+      ],
+      "id": "673d6a39-d7e7-4ff6-a842-636ee06b71e8",
+      "name": "Warm Lead Appointment Confirmed1"
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0BCTDF0L6N",
+          "mode": "list",
+          "cachedResultName": "real-estate-leads-booked-consultation"
+        },
+        "text": "=✅ *WARM LEAD BOOKED A CONSULTATION*\n\n*Name:* {{ $(\"Add Booking Details\").item.json.fullName }}\n*Phone:* {{ $(\"Add Booking Details\").item.json.phone }}\n*Email:* {{ $(\"Add Booking Details\").item.json.email }}\n\n*Location:* {{ $(\"Add Booking Details\").item.json.preferredLocation }}\n*Property:* {{ $(\"Add Booking Details\").item.json.propertyType }}\n*Budget:* {{ $(\"Add Booking Details\").item.json.budgetRange }}\n\nThe lead has booked a consultation.\n\n*Next action:* Review the lead details and prepare for the call.",
+        "otherOptions": {}
+      },
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.5,
+      "position": [
+        4816,
+        96
+      ],
+      "id": "22c60d9e-0b07-40a4-80f0-95aa16533a23",
+      "name": "Notify Slack – Warm Lead Booked1",
+      "webhookId": "7bbccdfe-dd17-40ca-8385-4e091d477c54",
+      "credentials": {
+        "slackApi": {
+          "id": "sD28pUOxlCIqvVOO",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $(\"Add Booking Details\").item.json.email }}",
+        "subject": "Whenever You’re Ready to Discuss Your Property Search",
+        "emailType": "text",
+        "message": "=Hi {{ $(\"Add Booking Details\").item.json.firstName }},\n\nI wanted to follow up regarding your property plans in {{ $(\"Add Booking Details\").item.json.preferredLocation }}.\n\nWhen the timing is right, you can schedule a brief consultation using the link below:\n\n{{ $(\"Add Booking Details\").item.json.bookingUrl }}\n\nWe can use the call to review your priorities and determine the most suitable next steps based on your timeframe and financing plans.\n\nBest regards,\nSimon Real Estate Team",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3840,
+        176
+      ],
+      "id": "27562278-7735-46a0-8d6c-12c7d63f68ed",
+      "name": "Send Follow up Warm Booking Reminder",
+      "webhookId": "0598fb17-390e-4f13-868a-71a2073b973b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{\n  'https://services.leadconnectorhq.com/contacts/' +\n  (\n    $(\"Upsert GoHighLevel Contact\").item.json.contact?.id ||\n    $(\"Upsert GoHighLevel Contact\").item.json.id\n  ) +\n  '/appointments'\n}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "locationId",
+              "value": "Aya2NcoxDw94XmqnSYta"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Version",
+              "value": "2021-07-28"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4224,
+        176
+      ],
+      "id": "85bea8b8-fc92-4f8c-bf28-928c057086a6",
+      "name": "Check Follow up Warm Lead Appointment1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "FszKbGxpydq1r8Ms",
+          "name": "Go high level header api"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $json;\n\n// HighLevel API responses may store appointments under\n// appointments, events, data, or directly as an array.\nlet appointments = [];\n\nif (Array.isArray(response)) {\n  appointments = response;\n} else if (Array.isArray(response.appointments)) {\n  appointments = response.appointments;\n} else if (Array.isArray(response.events)) {\n  appointments = response.events;\n} else if (Array.isArray(response.data)) {\n  appointments = response.data;\n} else if (response.appointment) {\n  appointments = [response.appointment];\n}\n\nconst activeAppointments = appointments.filter((appointment) => {\n  const status = String(\n    appointment.appointmentStatus ??\n    appointment.status ??\n    ''\n  ).toLowerCase();\n\n  return ![\n    'cancelled',\n    'canceled',\n    'invalid'\n  ].includes(status);\n});\n\nreturn {\n  json: {\n    hasAppointment: activeAppointments.length > 0,\n    appointmentCount: activeAppointments.length,\n    appointments: activeAppointments\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4432,
+        176
+      ],
+      "id": "b1cff29c-e54f-4177-adab-2aa033d435ca",
+      "name": "Detect Follow up Warm Appointment1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "cd4bbbfe-f1dc-4f5c-b244-d9561170c7af",
+              "leftValue": "={{ $json.hasAppointment }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4624,
+        176
+      ],
+      "id": "f1f931dc-c644-4947-921d-ccafdde9b1d6",
+      "name": "Warm Lead Follow up Booked?"
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4032,
+        176
+      ],
+      "id": "e44bd051-8228-42bb-9290-868f8ece9392",
+      "name": "Wait 2 More Days – Warm Lead",
+      "webhookId": "163c82d3-0ac0-423f-a98c-22a0b349e32c"
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        4032,
+        -208
+      ],
+      "id": "545428c8-3b7d-4af9-b363-fb06eccd67ab",
+      "name": "Wait 2 More Days – Follow up Hot Lead",
+      "webhookId": "163c82d3-0ac0-423f-a98c-22a0b349e32c"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Validate Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Is Lead Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Lead Valid?": {
+      "main": [
+        [
+          {
+            "node": "Calculate Lead Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Lead Score": {
+      "main": [
+        [
+          {
+            "node": "Generate AI Lead Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert GoHighLevel Contact": {
+      "main": [
+        [
+          {
+            "node": "Upsert GoHighLevel Opportunity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert GoHighLevel Opportunity": {
+      "main": [
+        [
+          {
+            "node": "Can Send Lead Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Lead Temperature": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack – Hot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Slack – Warm Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Slack – Cold Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI – Real Estate Writer": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Generate AI Lead Response",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Lead Response": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Generate AI Lead Response",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate AI Lead Response": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Add Booking Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Send Lead Email?": {
+      "main": [
+        [
+          {
+            "node": "Send Personalized Lead Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route by Lead Temperature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Personalized Lead Email": {
+      "main": [
+        [
+          {
+            "node": "Route by Lead Temperature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Booking Details": {
+      "main": [
+        [
+          {
+            "node": "Upsert GoHighLevel Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Hot Lead Booking Invitation": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Day – Hot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Day – Hot Lead": {
+      "main": [
+        [
+          {
+            "node": "Check Hot Lead Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Hot Lead Appointment": {
+      "main": [
+        [
+          {
+            "node": "Detect Hot Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Hot Lead Booked?": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack – Hot Lead Booked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Follow up Hot Booking Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Hot Appointment": {
+      "main": [
+        [
+          {
+            "node": "Has Hot Lead Booked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Final Hot Follow-Up": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 day - Final Hot Follow up Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Day – Warm Lead": {
+      "main": [
+        [
+          {
+            "node": "Send Warm Lead Booking Invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Slack – Warm Lead": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Day – Warm Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Warm Lead Booking Invitation": {
+      "main": [
+        [
+          {
+            "node": "Check Warm Lead Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Warm Lead Appointment": {
+      "main": [
+        [
+          {
+            "node": "Detect Warm Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Warm Appointment": {
+      "main": [
+        [
+          {
+            "node": "Warm Lead Booked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Warm Lead Booked?": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack – Warm Lead Booked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Follow up Warm Booking Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Slack – Hot Lead Booked": {
+      "main": [
+        [
+          {
+            "node": "Hot Lead Appointment Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Slack – Warm Lead Booked": {
+      "main": [
+        [
+          {
+            "node": "Warm Lead Appointment Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Tally Lead": {
+      "main": [
+        [
+          {
+            "node": "Validate Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Slack – Hot Lead": {
+      "main": [
+        [
+          {
+            "node": "Send Hot Lead Booking Invitation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Property Inquiry Submitted": {
+      "main": [
+        [
+          {
+            "node": "Normalize Tally Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Slack – Hot Lead Booked1": {
+      "main": [
+        [
+          {
+            "node": "Follow up Hot Lead Appointment Confirmed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 day - Final Hot Follow up Lead": {
+      "main": [
+        [
+          {
+            "node": " Final Hot Follow Up Appointment Check1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Follow up Hot Appointment Check": {
+      "main": [
+        [
+          {
+            "node": "Detect Follow up Hot Appointment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Follow up Hot Appointment": {
+      "main": [
+        [
+          {
+            "node": "Has Follow up Hot Lead Booked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Follow up Hot Lead Booked?": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack – Hot Lead Booked1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Final Hot Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    " Final Hot Follow Up Appointment Check1": {
+      "main": [
+        [
+          {
+            "node": "Detect Final Follow Up Hot Appointment1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Final Follow Up Hot Appointment1": {
+      "main": [
+        [
+          {
+            "node": "Has Final Follow up Hot Lead Booked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Final Follow up Hot Lead Booked?": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack – Hot Lead Booked2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Slack – Hot Lead Not Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Slack – Warm Lead Booked1": {
+      "main": [
+        [
+          {
+            "node": "Warm Lead Appointment Confirmed1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow up Warm Booking Reminder": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 More Days – Warm Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Follow up Warm Lead Appointment1": {
+      "main": [
+        [
+          {
+            "node": "Detect Follow up Warm Appointment1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Follow up Warm Appointment1": {
+      "main": [
+        [
+          {
+            "node": "Warm Lead Follow up Booked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Warm Lead Follow up Booked?": {
+      "main": [
+        [
+          {
+            "node": "Notify Slack – Warm Lead Booked1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Slack – Warm Lead Not Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 More Days – Warm Lead": {
+      "main": [
+        [
+          {
+            "node": "Check Follow up Warm Lead Appointment1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 More Days – Follow up Hot Lead": {
+      "main": [
+        [
+          {
+            "node": "Detect Follow up Hot Appointment Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow up Hot Booking Reminder": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 More Days – Follow up Hot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "048f87c0-04bf-4e45-b7ee-abd00fd9e86e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4d0a8e89713c2628a6bc650cbe92822eedfd9ff90476ad5ac2a05d52f89307c7"
+  },
+  "nodeGroups": [],
+  "id": "QahyUcKH1vqmNCdT",
+  "tags": []
+}

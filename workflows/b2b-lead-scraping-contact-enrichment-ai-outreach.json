@@ -1,0 +1,2879 @@
+{
+  "name": "B2B Lead Scraping, Contact Enrichment and AI Outreach Automation",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -128,
+        16
+      ],
+      "id": "adda1eff-c4b0-4b10-83a0-b8e7d85c5716",
+      "name": "Start B2B Campaign"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0add1bfb-7212-41ec-8057-59f8280ab464",
+              "name": "campaign_name",
+              "value": "Manila Dental Clinics",
+              "type": "string"
+            },
+            {
+              "id": "7dbd81a4-19eb-42db-b9db-50ad0d3c302e",
+              "name": "target_industry",
+              "value": "Dental clinics",
+              "type": "string"
+            },
+            {
+              "id": "2b1d2f4b-42b5-4a7a-959b-194c8273e7a3",
+              "name": "target_location",
+              "value": "Makati, Metro Manila",
+              "type": "string"
+            },
+            {
+              "id": "04a13335-a699-496e-8d37-b1ebae5d8fbf",
+              "name": "offer",
+              "value": "AI-powered appointment booking and lead follow-up automation",
+              "type": "string"
+            },
+            {
+              "id": "8d6a573d-d13e-42d7-86da-bfc41b56790f",
+              "name": "sender_name",
+              "value": "Simon",
+              "type": "string"
+            },
+            {
+              "id": "3dbbb5cf-7cba-4e0f-b61c-ef7c0571fb17",
+              "name": "sender_company",
+              "value": "Simon Automation",
+              "type": "string"
+            },
+            {
+              "id": "7ce7c4e8-d901-4df1-ad4a-0bf367b657eb",
+              "name": "sender_email",
+              "value": "gameshere05@gmail.com",
+              "type": "string"
+            },
+            {
+              "id": "6da7334b-e521-4249-9088-bc0129a3c08f",
+              "name": "max_leads",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "9dd73cba-afe9-4999-8312-c67d6710729e",
+              "name": "apify_task_id",
+              "value": "gSadUDgUrsHww1sJ7",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        80,
+        16
+      ],
+      "id": "075cb0b4-348a-442d-9181-98ef8e259605",
+      "name": "Campaign Configuration"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{\n  'https://api.apify.com/v2/actor-tasks/' +\n  $('Campaign Configuration').first().json.apify_task_id +\n  '/run-sync-get-dataset-items'\n}}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "clean",
+              "value": "true"
+            },
+            {
+              "name": "format",
+              "value": "json"
+            },
+            {
+              "name": "timeout",
+              "value": "300"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  ({\n    searchStringsArray: [\n      $('Campaign Configuration').first().json.target_industry +\n      \" in \" +\n      $('Campaign Configuration').first().json.target_location\n    ],\n    maxCrawledPlacesPerSearch: Number(\n      $('Campaign Configuration').first().json.max_leads\n    ),\n    language: \"en\",\n    deeperCityScrape: false,\n    skipClosedPlaces: true,\n    scrapePlaceDetailPage: true\n  })\n}}",
+        "options": {
+          "response": {
+            "response": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        448,
+        16
+      ],
+      "id": "7084b365-ba39-498c-ab81-ba6113280d41",
+      "name": "Run Apify Lead Scraper",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "xvgAQMSpvxaJjzpy",
+          "name": "Apify"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const campaign = $('Campaign Configuration').first().json;\nconst inputItems = $input.all();\nconst businesses = [];\n\nfunction extractRows(item) {\n  const data = item.json;\n\n  if (Array.isArray(data)) {\n    return data;\n  }\n\n  if (Array.isArray(data.body)) {\n    return data.body;\n  }\n\n  if (Array.isArray(data.data)) {\n    return data.data;\n  }\n\n  return [data];\n}\n\nfunction getDomain(rawUrl) {\n  if (!rawUrl || typeof rawUrl !== 'string') {\n    return '';\n  }\n\n  return rawUrl\n    .trim()\n    .toLowerCase()\n    .replace(/^https?:\\/\\//, '')\n    .replace(/^www\\./, '')\n    .split('/')[0]\n    .split('?')[0]\n    .split('#')[0]\n    .trim();\n}\n\nfor (const item of inputItems) {\n  businesses.push(...extractRows(item));\n}\n\nconst results = [];\n\nfor (const row of businesses) {\n  const website =\n    row.website ||\n    row.websiteUrl ||\n    row.companyWebsite ||\n    '';\n\n  const domain = getDomain(website);\n\n  results.push({\n    json: {\n      campaign_name: campaign.campaign_name,\n      target_industry: campaign.target_industry,\n      target_location: campaign.target_location,\n      offer: campaign.offer,\n      sender_name: campaign.sender_name,\n      sender_company: campaign.sender_company,\n      sender_email: campaign.sender_email,\n\n      company_name: row.title || row.name || '',\n      website,\n      domain,\n\n      industry:\n        row.categoryName ||\n        row.category ||\n        campaign.target_industry,\n\n      address: row.address || '',\n      city: row.city || '',\n      state: row.state || '',\n\n      location:\n        row.address ||\n        row.city ||\n        campaign.target_location,\n\n      phone:\n        row.phone ||\n        row.phoneUnformatted ||\n        '',\n\n      rating: row.totalScore ?? null,\n      review_count: row.reviewsCount ?? null,\n      place_id: row.placeId || '',\n\n      source_url:\n        row.url ||\n        row.googleMapsUrl ||\n        '',\n\n      search_string: row.searchString || '',\n      source: 'Apify',\n\n      has_website: Boolean(website),\n      has_domain: Boolean(domain)\n    }\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        16
+      ],
+      "id": "44c01dda-9c24-4279-b1cb-4c5cc0d2e40e",
+      "name": "Normalize Scraped Companies"
+    },
+    {
+      "parameters": {
+        "compare": "selectedFields",
+        "fieldsToCompare": "domain",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        16
+      ],
+      "id": "07d2bf7b-84a9-4270-a974-a17103bacaf4",
+      "name": "Remove Duplicate Domains"
+    },
+    {
+      "parameters": {
+        "jsCode": "const blockedDomains = [\n  'facebook.com',\n  'fb.com',\n  'instagram.com',\n  'linkedin.com',\n  'youtube.com',\n  'tiktok.com',\n  'google.com',\n  'molarsoft.com'\n];\n\nreturn $input.all().filter(item => {\n  const domain = String(item.json.domain || '')\n    .toLowerCase()\n    .trim();\n\n  if (!domain) {\n    return false;\n  }\n\n  const isBlocked = blockedDomains.some(blocked =>\n    domain === blocked ||\n    domain.endsWith(`.${blocked}`)\n  );\n\n  return !isBlocked;\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        16
+      ],
+      "id": "455084e3-dffc-4866-a142-303db80f7a01",
+      "name": "Filter Companies with Business Domains"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1248,
+        16
+      ],
+      "id": "0bbb80ec-b7c7-41ea-8cbc-eee2dd81252b",
+      "name": "Process Leads One at a Time"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.snov.io/v2/domain-search/prospects/start",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "domain",
+              "value": "={{ $json.domain }}"
+            },
+            {
+              "name": "type",
+              "value": "personal"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Get Snov.io Access Token').first().json.access_token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1536,
+        32
+      ],
+      "id": "b9cbe7c8-5256-4925-a52c-bd447524273d",
+      "name": "Start Snov Prospect Search"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const company = $('Process Leads One at a Time').item.json;\n\nconst taskHash =\n  $json.meta?.task_hash ||\n  $json.task_hash ||\n  '';\n\nconst resultUrl =\n  $json.links?.result ||\n  $json.result ||\n  '';\n\nreturn {\n  json: {\n    ...company,\n\n    snov_task_hash: taskHash,\n    snov_result_url: resultUrl,\n    snov_search_started: Boolean(taskHash),\n\n    snov_initial_data: $json.data || [],\n    snov_meta: $json.meta || {},\n    snov_links: $json.links || {}\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        32
+      ],
+      "id": "ee99fc68-f35b-4472-b714-3a3cb62302a5",
+      "name": "Combine Lead with Snov Task"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b57be230-1063-449d-be1c-936c355cca4d",
+              "leftValue": "={{ $json.snov_search_started }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2048,
+        32
+      ],
+      "id": "ecc74d7e-4a1c-43be-bcbb-b29ed5050de5",
+      "name": "Snov Search Started?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2288,
+        16
+      ],
+      "id": "8950b552-9bc9-4be4-81a8-56c939237882",
+      "name": "Wait for Snov Results",
+      "webhookId": "a139f280-5ad0-4804-9d6a-134830f074d6"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.snov.io/v2/domain-search/prospects/result/{{ $json.snov_task_hash }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Get Snov.io Access Token').first().json.access_token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2496,
+        16
+      ],
+      "id": "0e9835e0-a275-4040-90df-26eda244ec44",
+      "name": "Get Snov Prospect Results"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead = $('Combine Lead with Snov Task').item.json;\n\nconst prospects = Array.isArray($json.data)\n  ? $json.data\n  : Array.isArray($json.prospects)\n    ? $json.prospects\n    : Array.isArray($json.results)\n      ? $json.results\n      : [];\n\nconst excludedTitles = [\n  'human resources',\n  'hr specialist',\n  'recruiter',\n  'talent acquisition',\n  'intern',\n  'student',\n  'trainee'\n];\n\nfunction isExcluded(prospect) {\n  const position = String(prospect.position || '').toLowerCase();\n\n  return excludedTitles.some(title =>\n    position.includes(title)\n  );\n}\n\nconst usableProspects = prospects\n  .filter(prospect => prospect.search_emails_start)\n  .filter(prospect => !isExcluded(prospect));\n\nconst selected = usableProspects[0] || null;\n\nreturn {\n  json: {\n    ...lead,\n\n    prospect_found: Boolean(selected),\n    contact_found: Boolean(selected),\n\n    first_name: selected?.first_name || '',\n    last_name: selected?.last_name || '',\n\n    contact_name: selected\n      ? [selected.first_name, selected.last_name]\n          .filter(Boolean)\n          .join(' ')\n      : '',\n\n    job_title: selected?.position || '',\n    source_page: selected?.source_page || '',\n\n    search_emails_start:\n      selected?.search_emails_start || '',\n\n    prospects_available: prospects.length,\n    usable_prospects: usableProspects.length,\n\n    selection_reason: selected\n      ? 'First non-excluded prospect with email search available'\n      : 'No usable prospect found'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2704,
+        16
+      ],
+      "id": "79ee2744-80fd-4e67-ade6-c16572c2d3ab",
+      "name": "Select Best Snov Prospect"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3d2c961f-3cf5-4872-a7d9-f1235dd85ead",
+              "leftValue": "={{ $json.contact_found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2912,
+        16
+      ],
+      "id": "8ab0211c-e561-46b0-9bca-3f7d681fdb64",
+      "name": "Snov Prospect Found?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.search_emails_start }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Get Snov.io Access Token').first().json.access_token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3120,
+        0
+      ],
+      "id": "e7b38433-9340-4f65-9820-13820c05c982",
+      "name": "Start Snov Email Search"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prospect = $('Select Best Snov Prospect').item.json;\n\nconst taskHash =\n  $json.meta?.task_hash ||\n  $json.task_hash ||\n  $json.data?.task_hash ||\n  '';\n\nconst resultUrl =\n  $json.links?.result ||\n  $json.result ||\n  $json.data?.result ||\n  '';\n\nreturn {\n  json: {\n    ...prospect,\n\n    email_task_hash: taskHash,\n    email_result_url: resultUrl,\n    email_search_started: Boolean(taskHash),\n\n    snov_email_search_status:\n      $json.meta?.status ||\n      $json.status ||\n      '',\n\n    snov_email_search_error:\n      $json.errors?.title ||\n      $json.message ||\n      '',\n\n    snov_email_search_raw: $json\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3328,
+        0
+      ],
+      "id": "cc91899f-60d4-4954-bc16-31351a379a1a",
+      "name": "Combine Prospect with Email Task"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3520,
+        0
+      ],
+      "id": "46f03c7e-8511-4d2b-aa40-9534a43fc18b",
+      "name": "Wait for Snov Email",
+      "webhookId": "dac7e5ee-08d8-4481-9dd3-f331e08679a1"
+    },
+    {
+      "parameters": {
+        "url": "=https://api.snov.io/v2/domain-search/prospects/search-emails/result/{{ $json.email_task_hash }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Get Snov.io Access Token').first().json.access_token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3712,
+        0
+      ],
+      "id": "f49298a4-a0d7-46da-84c1-51a9c2564e88",
+      "name": "Get Snov Prospect Email"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const prospect = $('Combine Prospect with Email Task').item.json;\n\n// Snov may return email information inside data\nconst responseData = Array.isArray($json.data)\n  ? ($json.data[0] || {})\n  : ($json.data || {});\n\nconst email =\n  responseData.email ||\n  responseData.value ||\n  $json.email ||\n  $json.result?.email ||\n  '';\n\nconst emailStatus =\n  responseData.status ||\n  responseData.email_status ||\n  $json.email_status ||\n  $json.meta?.status ||\n  $json.status ||\n  'unknown';\n\nreturn {\n  json: {\n    ...prospect,\n\n    // A person was found, even when no email was found\n    prospect_found: Boolean(\n      prospect.contact_name ||\n      prospect.first_name ||\n      prospect.last_name\n    ),\n\n    email: String(email).trim(),\n    email_status: String(emailStatus).toLowerCase(),\n\n    email_found: Boolean(String(email).trim()),\n\n    enrichment_status: email\n      ? 'email_found'\n      : 'prospect_found_no_email'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3920,
+        0
+      ],
+      "id": "dfe7ee83-2558-4a12-acfc-547cac10abdf",
+      "name": "Normalize Snov Contact"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "2c0bc35b-b1ba-4eba-ac5c-282c9a23606b",
+              "leftValue": "={{ $json.email_found }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4128,
+        0
+      ],
+      "id": "e7e4f933-743d-4cc5-a50a-e7772916c6c6",
+      "name": "Email Found?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f622b378-405a-4130-9d22-af28f6fc8e27",
+              "name": "lead_status",
+              "value": "No Email Found",
+              "type": "string"
+            },
+            {
+              "id": "00383192-9feb-4f65-be9b-aba8dbd70dd0",
+              "name": "enrichment_status",
+              "value": "prospect_found_no_email",
+              "type": "string"
+            },
+            {
+              "id": "d2ccc88f-78fc-46a8-99c2-7652a7c58922",
+              "name": "failure_reason",
+              "value": "Snov found a prospect but did not return an email address",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4320,
+        64
+      ],
+      "id": "c98d4de1-af3a-4ef8-9336-b3eb9a1fb733",
+      "name": "Mark Lead Needs Review"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{\n  ({\n    contents: [\n      {\n        role: \"user\",\n        parts: [\n          {\n            text:\n`Write a concise and professional B2B outreach email.\n\nReturn only valid JSON containing:\npersonalization\npain_point\nsubject\nbody\n\nProspect:\nFirst name: ${$json.first_name || \"there\"}\nFull name: ${$json.contact_name || \"Not available\"}\nJob title: ${$json.job_title || \"Decision-maker\"}\n\nCompany:\nName: ${$json.company_name}\nIndustry: ${$json.industry}\nLocation: ${$json.location}\nWebsite: ${$json.website}\nGoogle rating: ${$json.rating ?? \"Not available\"}\nReview count: ${$json.review_count ?? \"Not available\"}\n\nOur offer:\n${$json.offer}\n\nSender:\n${$json.sender_name}\n${$json.sender_company}\n\nRequirements:\n- Do not invent facts.\n- Mention only information supplied above.\n- Phrase the pain point as a possibility, not a confirmed problem.\n- Subject must be fewer than 8 words.\n- Body must be 80 to 120 words.\n- Use a calm and consultative tone.\n- Do not use hype or fake compliments.\n- End with a low-pressure question.\n- Add a short opt-out sentence.\n- Do not place the subject inside the body.`\n          }\n        ]\n      }\n    ],\n    generationConfig: {\n      temperature: 0.4,\n      responseMimeType: \"application/json\"\n    }\n  })\n}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4336,
+        -112
+      ],
+      "id": "eba3d718-253c-4e9d-ac74-1a2c2242f3f3",
+      "name": "Generate Personalized Outreach",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "wnKajkvjoW5F20F7",
+          "name": "Google Gemini"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Normalize Snov Contact').item.json;\n\nconst rawText =\n  $json.candidates?.[0]?.content?.parts?.[0]?.text ||\n  '{}';\n\nlet generated = {};\n\ntry {\n  generated = JSON.parse(rawText);\n} catch {\n  generated = {\n    personalization: '',\n    pain_point: '',\n    subject: '',\n    body: rawText\n  };\n}\n\nconst subject = String(generated.subject || '').trim();\nconst body = String(generated.body || '').trim();\n\nreturn {\n  json: {\n    ...lead,\n\n    personalization:\n      String(generated.personalization || '').trim(),\n\n    pain_point:\n      String(generated.pain_point || '').trim(),\n\n    email_subject:\n      subject || `Quick question about ${lead.company_name}`,\n\n    email_body: body,\n\n    ai_output_valid: Boolean(subject && body)\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4544,
+        -112
+      ],
+      "id": "f31104cf-9a00-4ae9-81f4-aa087de72bed",
+      "name": "Parse Personalized Outreach"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "6fd02d54-0329-4364-8249-8aca91a9aa47",
+              "leftValue": "={{ $json.ai_output_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4752,
+        -112
+      ],
+      "id": "eb41d230-b168-4951-99f0-b66f96ec27c8",
+      "name": "AI Output Valid?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "707e7261-d90c-430f-8c46-ec0c70ba451c",
+              "name": "lead_status",
+              "value": "AI Generation Failed",
+              "type": "string"
+            },
+            {
+              "id": "c2829245-9385-4579-bf34-7e495e5a0fad",
+              "name": "enrichment_status",
+              "value": "email_found_ai_failed",
+              "type": "string"
+            },
+            {
+              "id": "eb8450d1-9013-4561-9602-da77c53e5769",
+              "name": "failure_reason",
+              "value": "Gemini did not return a valid subject and email body",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4944,
+        -32
+      ],
+      "id": "98c5512d-6569-4eea-a228-d2152857b3d0",
+      "name": "Mark AI Generation Failed"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "caa86188-7c78-470a-b378-f7d7387a5970",
+              "name": "lead_status",
+              "value": "Qualified",
+              "type": "string"
+            },
+            {
+              "id": "b54389b6-1ded-4ff1-bb76-dd06958523bd",
+              "name": "enrichment_status",
+              "value": "email_found_outreach_generated",
+              "type": "string"
+            },
+            {
+              "id": "fb21d215-652c-4d51-bb30-9843ec51e1fe",
+              "name": "failure_reason",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4960,
+        -208
+      ],
+      "id": "1854cd3b-0ed8-4f53-92bb-208e301e5e8b",
+      "name": "Prepare Qualified Lead"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "app7jGfm8HykEO3Qo",
+          "mode": "list",
+          "cachedResultName": "B2B Outreach CRM",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblsUjWVVqNojSAx7",
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo/tblsUjWVVqNojSAx7"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company Name": "={{ $json.company_name }}",
+            "Website": "={{ $json.website }}",
+            "Domain": "={{ $json.domain }}",
+            "Industry": "={{ $json.industry }}",
+            "Location": "={{ $json.location }}",
+            "Phone": "={{ $json.phone }}",
+            "Rating": "={{ $json.rating }}",
+            "Review Count": "={{ $json.review_count }}",
+            "Contact Name": "={{ $json.contact_name }}",
+            "First Name": "={{ $json.first_name }}",
+            "Last Name": "={{ $json.last_name }}",
+            "Job Title": "={{ $json.job_title }}",
+            "Email": "={{ $json.email }}",
+            "Email Status": "={{ $json.email_status }}",
+            "LinkedIn URL": "={{ $json.source_page }}",
+            "Personalization": "={{ $json.personalization }}",
+            "Pain Point": "={{ $json.pain_point }}",
+            "Email Subject": "={{ $json.email_subject }}",
+            "Email Body": "={{ $json.email_body }}",
+            "Lead Status": "=Qualified",
+            "Enrichment Status": "={{ $json.enrichment_status }}",
+            "Campaign": "={{ $json.campaign_name }}",
+            "Source": "={{ $json.source }}",
+            "Source URL": "={{ $json.source_url }}",
+            "Date Added": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Industry",
+              "displayName": "Industry",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Review Count",
+              "displayName": "Review Count",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Contact Name",
+              "displayName": "Contact Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "First Name",
+              "displayName": "First Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Last Name",
+              "displayName": "Last Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Status",
+              "displayName": "Email Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Personalization",
+              "displayName": "Personalization",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Pain Point",
+              "displayName": "Pain Point",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Body",
+              "displayName": "Email Body",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Lead Status",
+              "displayName": "Lead Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Draft Created",
+                  "value": "Draft Created"
+                },
+                {
+                  "name": "Needs Review",
+                  "value": "Needs Review"
+                },
+                {
+                  "name": "No Email Found",
+                  "value": "No Email Found"
+                },
+                {
+                  "name": "AI Generation Failed",
+                  "value": "AI Generation Failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Enrichment Status",
+              "displayName": "Enrichment Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Failure Reason",
+              "displayName": "Failure Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source URL",
+              "displayName": "Source URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Date Added",
+              "displayName": "Date Added",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Gmail Draft ID",
+              "displayName": "Gmail Draft ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        5184,
+        -208
+      ],
+      "id": "c56986df-101d-4e98-abc8-a92ca1bd5c8a",
+      "name": "Save Qualified Lead",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $('Parse Personalized Outreach').item.json.email_subject }}",
+        "emailType": "html",
+        "message": "=={{\n  `<p>Hi ${$('Parse Personalized Outreach').item.json.first_name || 'there'},</p>` +\n  $('Parse Personalized Outreach').item.json.email_body\n    .split('\\n')\n    .filter(line => line.trim())\n    .map(line => `<p>${line.trim()}</p>`)\n    .join('') +\n  `<p>Best,<br>` +\n  `${$('Parse Personalized Outreach').item.json.sender_name}<br>` +\n  `${$('Parse Personalized Outreach').item.json.sender_company}</p>`\n}}",
+        "options": {
+          "sendTo": "={{ $('Parse Personalized Outreach').item.json.email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        5392,
+        -208
+      ],
+      "id": "ade5b1c8-24a8-4ced-baf7-a0c3b4ac7877",
+      "name": "Create Personalized Gmail Draft",
+      "webhookId": "2ffd858d-9acd-468f-a58b-9b049c0b1ae8",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead = $('Parse Personalized Outreach').item.json;\nconst airtableResult = $('Save Qualified Lead').item.json;\n\nconst airtableRecordId =\n  airtableResult.id ||\n  airtableResult.recordId ||\n  airtableResult.record_id ||\n  '';\n\nconst gmailDraftId =\n  $json.id ||\n  $json.draftId ||\n  $json.draft_id ||\n  '';\n\nreturn {\n  json: {\n    ...lead,\n\n    airtable_record_id: airtableRecordId,\n    gmail_draft_id: gmailDraftId,\n\n    lead_status: gmailDraftId\n      ? 'Draft Created'\n      : 'Needs Review',\n\n    draft_created: Boolean(gmailDraftId),\n\n    failure_reason: gmailDraftId\n      ? ''\n      : 'Gmail did not return a draft ID'\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5600,
+        -208
+      ],
+      "id": "c090c4d6-d17a-48b4-a3ec-82d94498cb3e",
+      "name": "Combine Lead with Gmail Draft"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "150ed16f-b251-4c44-818f-023173c2482a",
+              "leftValue": "={{ $json.draft_created }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        5792,
+        -208
+      ],
+      "id": "27a40a44-0003-4e54-830a-648bbae96051",
+      "name": "Draft Created?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "app7jGfm8HykEO3Qo",
+          "mode": "list",
+          "cachedResultName": "B2B Outreach CRM",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblsUjWVVqNojSAx7",
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo/tblsUjWVVqNojSAx7"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.airtable_record_id }}",
+            "Lead Status": "Draft Created",
+            "Gmail Draft ID": "={{ $json.gmail_draft_id }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Industry",
+              "displayName": "Industry",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Review Count",
+              "displayName": "Review Count",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Contact Name",
+              "displayName": "Contact Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "First Name",
+              "displayName": "First Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Last Name",
+              "displayName": "Last Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Status",
+              "displayName": "Email Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Personalization",
+              "displayName": "Personalization",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Pain Point",
+              "displayName": "Pain Point",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Body",
+              "displayName": "Email Body",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Lead Status",
+              "displayName": "Lead Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Draft Created",
+                  "value": "Draft Created"
+                },
+                {
+                  "name": "Needs Review",
+                  "value": "Needs Review"
+                },
+                {
+                  "name": "No Email Found",
+                  "value": "No Email Found"
+                },
+                {
+                  "name": "AI Generation Failed",
+                  "value": "AI Generation Failed"
+                },
+                {
+                  "name": "Qualified",
+                  "value": "Qualified"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Enrichment Status",
+              "displayName": "Enrichment Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Failure Reason",
+              "displayName": "Failure Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source URL",
+              "displayName": "Source URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Date Added",
+              "displayName": "Date Added",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Gmail Draft ID",
+              "displayName": "Gmail Draft ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        6000,
+        -400
+      ],
+      "id": "d03c9ebe-4275-4a01-a655-92d78c882a5e",
+      "name": "Update Lead as Draft Created",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "app7jGfm8HykEO3Qo",
+          "mode": "list",
+          "cachedResultName": "B2B Outreach CRM",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblsUjWVVqNojSAx7",
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo/tblsUjWVVqNojSAx7"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.airtable_record_id }}",
+            "Lead Status": "Needs Review",
+            "Gmail Draft ID": "={{ $json.gmail_draft_id }}",
+            "Rating": 0,
+            "Review Count": 0,
+            "Failure Reason": "={{ $json.failure_reason }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Industry",
+              "displayName": "Industry",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Review Count",
+              "displayName": "Review Count",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Contact Name",
+              "displayName": "Contact Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "First Name",
+              "displayName": "First Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Last Name",
+              "displayName": "Last Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Status",
+              "displayName": "Email Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Personalization",
+              "displayName": "Personalization",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Pain Point",
+              "displayName": "Pain Point",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Body",
+              "displayName": "Email Body",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Lead Status",
+              "displayName": "Lead Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Draft Created",
+                  "value": "Draft Created"
+                },
+                {
+                  "name": "Needs Review",
+                  "value": "Needs Review"
+                },
+                {
+                  "name": "No Email Found",
+                  "value": "No Email Found"
+                },
+                {
+                  "name": "AI Generation Failed",
+                  "value": "AI Generation Failed"
+                },
+                {
+                  "name": "Qualified",
+                  "value": "Qualified"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Enrichment Status",
+              "displayName": "Enrichment Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Failure Reason",
+              "displayName": "Failure Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source URL",
+              "displayName": "Source URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Date Added",
+              "displayName": "Date Added",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Gmail Draft ID",
+              "displayName": "Gmail Draft ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        6000,
+        80
+      ],
+      "id": "5a0b64bb-9eda-4602-a616-9c7d4d7f6312",
+      "name": "Update Gmail Draft Failure",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "app7jGfm8HykEO3Qo",
+          "mode": "list",
+          "cachedResultName": "B2B Outreach CRM",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblsUjWVVqNojSAx7",
+          "mode": "list",
+          "cachedResultName": "Leads",
+          "cachedResultUrl": "https://airtable.com/app7jGfm8HykEO3Qo/tblsUjWVVqNojSAx7"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company Name": "={{ $json.company_name }}",
+            "Website": "={{ $json.website }}",
+            "Domain": "={{ $json.domain }}",
+            "Industry": "={{ $json.industry }}",
+            "Location": "={{ $json.location }}",
+            "Phone": "={{ $json.phone }}",
+            "Rating": "={{ $json.rating }}",
+            "Review Count": "={{ $json.review_count }}",
+            "Contact Name": "={{ $json.contact_name }}",
+            "First Name": "={{ $json.first_name }}",
+            "Last Name": "={{ $json.last_name }}",
+            "Job Title": "={{ $json.job_title }}",
+            "Email": "={{ $json.email }}",
+            "Email Status": "={{ $json.email_status }}",
+            "LinkedIn URL": "={{ $json.source_page }}",
+            "Personalization": "={{ $json.personalization }}",
+            "Pain Point": "={{ $json.pain_point }}",
+            "Email Subject": "={{ $json.email_subject }}",
+            "Email Body": "={{ $json.email_body }}",
+            "Enrichment Status": "={{ $json.enrichment_status }}",
+            "Campaign": "={{ $json.campaign_name }}",
+            "Source": "={{ $json.source }}",
+            "Source URL": "={{ $json.source_url }}",
+            "Date Added": "={{ $now.toISO() }}",
+            "Lead Status": "={{ $json.lead_status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Company Name",
+              "displayName": "Company Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Website",
+              "displayName": "Website",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Domain",
+              "displayName": "Domain",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Industry",
+              "displayName": "Industry",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Location",
+              "displayName": "Location",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Rating",
+              "displayName": "Rating",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Review Count",
+              "displayName": "Review Count",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Contact Name",
+              "displayName": "Contact Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "First Name",
+              "displayName": "First Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Last Name",
+              "displayName": "Last Name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Job Title",
+              "displayName": "Job Title",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Status",
+              "displayName": "Email Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "LinkedIn URL",
+              "displayName": "LinkedIn URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Personalization",
+              "displayName": "Personalization",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Pain Point",
+              "displayName": "Pain Point",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Subject",
+              "displayName": "Email Subject",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Email Body",
+              "displayName": "Email Body",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Lead Status",
+              "displayName": "Lead Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Draft Created",
+                  "value": "Draft Created"
+                },
+                {
+                  "name": "Needs Review",
+                  "value": "Needs Review"
+                },
+                {
+                  "name": "No Email Found",
+                  "value": "No Email Found"
+                },
+                {
+                  "name": "AI Generation Failed",
+                  "value": "AI Generation Failed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Enrichment Status",
+              "displayName": "Enrichment Status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Failure Reason",
+              "displayName": "Failure Reason",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Campaign",
+              "displayName": "Campaign",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source",
+              "displayName": "Source",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Source URL",
+              "displayName": "Source URL",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Date Added",
+              "displayName": "Date Added",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Gmail Draft ID",
+              "displayName": "Gmail Draft ID",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "typecast": true
+        }
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        5200,
+        64
+      ],
+      "id": "93f430b8-2b95-4108-92e5-28f42b0434cb",
+      "name": "Save Lead for Review",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b5f71d3f-8500-4232-94ef-975958aa3008",
+              "name": "campaign",
+              "value": "={{ $('Campaign Configuration').first().json.campaign_name }}",
+              "type": "string"
+            },
+            {
+              "id": "61be07e0-010c-4447-a341-4a4d9aa9f526",
+              "name": "status",
+              "value": "completed",
+              "type": "string"
+            },
+            {
+              "id": "60fefb57-59f8-478f-b4f6-c52eb1d01392",
+              "name": "message",
+              "value": "Lead scraping, enrichment and Gmail draft creation completed. Review Airtable and Gmail Drafts.",
+              "type": "string"
+            },
+            {
+              "id": "5625e911-bf8f-48dd-a3c7-3b219dd06661",
+              "name": "completed_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1552,
+        -128
+      ],
+      "id": "808c8f25-cd64-4e4c-a462-c3c74cf716d0",
+      "name": "Campaign Completed"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.snov.io/v1/oauth/access_token",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "grant_type",
+              "value": "client_credentials"
+            },
+            {
+              "name": "client_id",
+              "value": "ac3564cbc4db6edb974e1a213edd8e89"
+            },
+            {
+              "name": "client_secret",
+              "value": "af5791d8f61cb3ccdfb0c4d5a31427aa"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        256,
+        16
+      ],
+      "id": "053ce6fb-a098-4522-88a1-ca10f4104a4c",
+      "name": "Get Snov.io Access Token"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.snov.io/v2/domain-search/prospects/start",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "domain",
+              "value": "={{ $json.domain }}"
+            },
+            {
+              "name": "type",
+              "value": "personal"
+            },
+            {
+              "name": "positions[]",
+              "value": "Owner"
+            },
+            {
+              "name": "positions[]",
+              "value": "Founder"
+            },
+            {
+              "name": "positions[]",
+              "value": "Co-Founder"
+            },
+            {
+              "name": "positions[]",
+              "value": "CEO"
+            },
+            {
+              "name": "positions[]",
+              "value": "Managing Director"
+            },
+            {
+              "name": "positions[]",
+              "value": "Clinic Manager"
+            },
+            {
+              "name": "positions[]",
+              "value": "Practice Manager"
+            },
+            {
+              "name": "positions[]",
+              "value": "Operations Manager"
+            },
+            {
+              "name": "positions[]",
+              "value": "Marketing Manager"
+            },
+            {
+              "name": "positions[]",
+              "value": "Office Manager"
+            },
+            {
+              "name": "page",
+              "value": "1"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ 'Bearer ' + $('Get Snov.io Access Token').first().json.access_token }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1584,
+        384
+      ],
+      "id": "8e42db22-e789-40fe-a5da-c5437d998de8",
+      "name": "Start Snov Prospect Search1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Start B2B Campaign": {
+      "main": [
+        [
+          {
+            "node": "Campaign Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Campaign Configuration": {
+      "main": [
+        [
+          {
+            "node": "Get Snov.io Access Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Apify Lead Scraper": {
+      "main": [
+        [
+          {
+            "node": "Normalize Scraped Companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Scraped Companies": {
+      "main": [
+        [
+          {
+            "node": "Filter Companies with Business Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Companies with Business Domains": {
+      "main": [
+        [
+          {
+            "node": "Remove Duplicate Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove Duplicate Domains": {
+      "main": [
+        [
+          {
+            "node": "Process Leads One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Leads One at a Time": {
+      "main": [
+        [
+          {
+            "node": "Campaign Completed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Start Snov Prospect Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Snov Prospect Search": {
+      "main": [
+        [
+          {
+            "node": "Process Leads One at a Time",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Combine Lead with Snov Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Lead with Snov Task": {
+      "main": [
+        [
+          {
+            "node": "Snov Search Started?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Snov Search Started?": {
+      "main": [
+        [
+          {
+            "node": "Wait for Snov Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Leads One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Snov Results": {
+      "main": [
+        [
+          {
+            "node": "Get Snov Prospect Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Snov Prospect Results": {
+      "main": [
+        [
+          {
+            "node": "Select Best Snov Prospect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Best Snov Prospect": {
+      "main": [
+        [
+          {
+            "node": "Snov Prospect Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Snov Prospect Found?": {
+      "main": [
+        [
+          {
+            "node": "Start Snov Email Search",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Leads One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Snov Email Search": {
+      "main": [
+        [
+          {
+            "node": "Combine Prospect with Email Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Prospect with Email Task": {
+      "main": [
+        [
+          {
+            "node": "Wait for Snov Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Snov Email": {
+      "main": [
+        [
+          {
+            "node": "Get Snov Prospect Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Snov Prospect Email": {
+      "main": [
+        [
+          {
+            "node": "Normalize Snov Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Snov Contact": {
+      "main": [
+        [
+          {
+            "node": "Email Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Found?": {
+      "main": [
+        [
+          {
+            "node": "Generate Personalized Outreach",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Lead Needs Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Lead Needs Review": {
+      "main": [
+        [
+          {
+            "node": "Save Lead for Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Personalized Outreach": {
+      "main": [
+        [
+          {
+            "node": "Parse Personalized Outreach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Personalized Outreach": {
+      "main": [
+        [
+          {
+            "node": "AI Output Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Output Valid?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Qualified Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark AI Generation Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Qualified Lead": {
+      "main": [
+        [
+          {
+            "node": "Save Qualified Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Qualified Lead": {
+      "main": [
+        [
+          {
+            "node": "Create Personalized Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Personalized Gmail Draft": {
+      "main": [
+        [
+          {
+            "node": "Combine Lead with Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Lead with Gmail Draft": {
+      "main": [
+        [
+          {
+            "node": "Draft Created?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Created?": {
+      "main": [
+        [
+          {
+            "node": "Update Lead as Draft Created",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Gmail Draft Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Lead as Draft Created": {
+      "main": [
+        [
+          {
+            "node": "Process Leads One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Gmail Draft Failure": {
+      "main": [
+        [
+          {
+            "node": "Process Leads One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Lead for Review": {
+      "main": [
+        [
+          {
+            "node": "Process Leads One at a Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark AI Generation Failed": {
+      "main": [
+        [
+          {
+            "node": "Save Lead for Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Snov.io Access Token": {
+      "main": [
+        [
+          {
+            "node": "Run Apify Lead Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "8a7944a1-c907-418e-ba3d-5d58e9895a06",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4d0a8e89713c2628a6bc650cbe92822eedfd9ff90476ad5ac2a05d52f89307c7"
+  },
+  "nodeGroups": [],
+  "id": "8w0ZrUFsS5O9tOK4",
+  "tags": []
+}

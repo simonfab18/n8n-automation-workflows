@@ -1,0 +1,704 @@
+{
+  "name": "AI CRM Lead Capture - HubSpot",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Request an Automation Consultation",
+        "formDescription": "Tell us about your business and the automation you need. We will review your request and contact you shortly.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Full Name",
+              "placeholder": "Mark Johnson ",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "placeholder": "mark@company.com",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company",
+              "placeholder": "Example Store"
+            },
+            {
+              "fieldLabel": "Service Needed",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "CRM Automation"
+                  },
+                  {
+                    "option": "Email Automation"
+                  },
+                  {
+                    "option": "E-commerce Automation"
+                  },
+                  {
+                    "option": "Lead Generation"
+                  },
+                  {
+                    "option": "AI Customer Support"
+                  },
+                  {
+                    "option": "Other"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Estimated Budget",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Under $500"
+                  },
+                  {
+                    "option": "$500 - $1,000"
+                  },
+                  {
+                    "option": "$1,000 - $3,000"
+                  },
+                  {
+                    "option": "$3,000+"
+                  },
+                  {
+                    "option": "Not sure yet"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Project Details",
+              "fieldType": "textarea",
+              "placeholder": "Describe your current process, the problem, and what you want to automate.",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Website",
+              "placeholder": "https://example.com"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": ""
+        }
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        48,
+        0
+      ],
+      "id": "7cfe064a-c72e-4652-84e3-e53f0c526fef",
+      "name": "Lead Capture Form",
+      "webhookId": "ebf6f65f-5a6f-44de-b16a-93f3371ece78"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eb097ab4-c917-4458-88f0-699c716e6d11",
+              "name": "fullName",
+              "value": "={{ $json['Full Name'] }}",
+              "type": "string"
+            },
+            {
+              "id": "351fe072-e3aa-4dd0-82ca-7df01a4d22d5",
+              "name": "email",
+              "value": "={{ $json.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "fa1d68c3-9e99-43bb-a715-fd7c497d215d",
+              "name": "company",
+              "value": "={{ $json.Company }}",
+              "type": "string"
+            },
+            {
+              "id": "ad74717e-bf77-4e6e-98fe-0d2215a7d9e5",
+              "name": "service",
+              "value": "={{ $json['Service Needed'] }}",
+              "type": "string"
+            },
+            {
+              "id": "324dcbfe-5c8d-44ef-864d-82c066434ce3",
+              "name": "budget",
+              "value": "={{ $json['Estimated Budget'] }}",
+              "type": "string"
+            },
+            {
+              "id": "4d9098c8-da7e-4bcc-8084-315af0c9eab0",
+              "name": "projectDetails",
+              "value": "={{ $json['Project Details'] }}",
+              "type": "string"
+            },
+            {
+              "id": "e773af39-7839-459d-a203-63ab4b1ada4f",
+              "name": "website",
+              "value": "={{ $json.Website }}",
+              "type": "string"
+            },
+            {
+              "id": "27304974-5264-4222-afed-aea94b7bc1ae",
+              "name": "leadSource",
+              "value": "n8n Consultation Form",
+              "type": "string"
+            },
+            {
+              "id": "5d710366-51d5-41ce-88c2-70497598d02c",
+              "name": "leadStatus",
+              "value": "New",
+              "type": "string"
+            },
+            {
+              "id": "e0555715-c8a1-4b95-8625-cbfce71ce494",
+              "name": "submittedAt",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            },
+            {
+              "id": "3f8c3953-f03f-4263-a625-ef0637ba2b14",
+              "name": "firstName",
+              "value": "={{ $json[\"Full Name\"].trim().split(\" \")[0] }}",
+              "type": "string"
+            },
+            {
+              "id": "236cd84e-9c56-446d-9173-d8ea60cdf9fa",
+              "name": "lastName",
+              "value": "={{ $json[\"Full Name\"].trim().split(\" \").slice(1).join(\" \") || \"\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ],
+      "id": "5e3600f3-27b1-40dd-9027-498ea323117b",
+      "name": "Normalize Lead Data"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=personalizedReply:\nWrite a professional lead-response email between 90 and 140 words.\n\nRequirements:\n- Address the lead by first name.\n- Thank them for reaching out.\n- Briefly acknowledge their company, requested service, and business need.\n- Explain a realistic next step without sounding overly sales-focused.\n- If the budget is limited, suggest a focused MVP without criticizing or emphasizing that the budget is low.\n- End with one clear call to action, preferably a brief discovery call.\n- Use short paragraphs.\n- Do not use bullet points.\n- Do not invent pricing, delivery timelines, features, or guarantees.\n- Do not include a subject line.\n- End with \"Best regards,\\nSimon\".",
+        "hasOutputParser": true,
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        416,
+        0
+      ],
+      "id": "2aea6143-01bc-4b06-86b9-f71151806801",
+      "name": "Qualify Lead with AI"
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        176
+      ],
+      "id": "2a8754ee-1b4e-44f6-aebe-9d3c7f5cc1ff",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "SprJ3CwPl8DQwKpM",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"priority\": {\n      \"type\": \"string\",\n      \"enum\": [\"High\", \"Medium\", \"Low\"]\n    },\n    \"category\": {\n      \"type\": \"string\",\n      \"enum\": [\n        \"CRM\",\n        \"Email Automation\",\n        \"E-commerce\",\n        \"Lead Generation\",\n        \"Customer Support\",\n        \"Other\"\n      ]\n    },\n    \"summary\": {\n      \"type\": \"string\"\n    },\n    \"recommendedAction\": {\n      \"type\": \"string\"\n    },\n    \"personalizedReply\": {\n      \"type\": \"string\"\n    }\n  },\n  \"required\": [\n    \"priority\",\n    \"category\",\n    \"summary\",\n    \"recommendedAction\",\n    \"personalizedReply\"\n  ],\n  \"additionalProperties\": false\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        576,
+        176
+      ],
+      "id": "86a9ed67-6c9a-4870-aab5-e27a2de0d26d",
+      "name": "Lead Qualification Parser"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f378deb5-99d9-4b58-b682-95e1fade3e8b",
+              "name": "fullName: ",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.fullName }}",
+              "type": "string"
+            },
+            {
+              "id": "2ce0f3a8-61bb-4557-ac5d-d5b9e12461f7",
+              "name": "firstName:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.firstName }}",
+              "type": "string"
+            },
+            {
+              "id": "d8394500-499d-4e2c-bc6d-96446c2134d0",
+              "name": "lastName:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.lastName }}",
+              "type": "string"
+            },
+            {
+              "id": "c5fdb574-8700-42b4-a4a9-c7e5d89787d3",
+              "name": "email:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.email }}",
+              "type": "string"
+            },
+            {
+              "id": "fe50a4a4-009b-459e-969a-f4db2b8cf091",
+              "name": "company:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.company }}",
+              "type": "string"
+            },
+            {
+              "id": "e8b6cbc0-ba5b-467b-bf81-59a742b89a3b",
+              "name": "website:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.website }}",
+              "type": "string"
+            },
+            {
+              "id": "094b468e-2db2-4f33-9dd9-167cb766e91f",
+              "name": "service:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.service }}",
+              "type": "string"
+            },
+            {
+              "id": "031ac9a4-5781-410e-ba51-f3f0cf2bd697",
+              "name": "budget:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.budget }}",
+              "type": "string"
+            },
+            {
+              "id": "13647b11-9bd7-43e9-b5df-7f3a6adf720e",
+              "name": "projectDetails:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.projectDetails }}",
+              "type": "string"
+            },
+            {
+              "id": "03a31ef7-95ec-48e7-a868-3e9baf4fdb67",
+              "name": "leadSource:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.leadSource }}",
+              "type": "string"
+            },
+            {
+              "id": "0a64e774-b28c-402b-82ad-5eb67fa17f15",
+              "name": "submittedAt:",
+              "value": "={{ $(\"Normalize Lead Data\").item.json.submittedAt }}",
+              "type": "string"
+            },
+            {
+              "id": "b2b13dea-71a1-4058-9edd-a1ed37184592",
+              "name": "priority:",
+              "value": "={{ $json.output.priority }}",
+              "type": "string"
+            },
+            {
+              "id": "a21bf79d-8efc-41d6-93f5-54a9777aebd0",
+              "name": "category:",
+              "value": "={{ $json.output.category }}",
+              "type": "string"
+            },
+            {
+              "id": "e8bbc6a0-532d-45e2-82f2-36d6dc3153da",
+              "name": "",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "8c0d853a-01a4-4be1-b257-9a45fb883339",
+              "name": "aiSummary:",
+              "value": "={{ $json.output.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "a335db49-a99c-4639-8158-1a1178deb266",
+              "name": "recommendedAction:",
+              "value": "={{ $json.output.recommendedAction }}",
+              "type": "string"
+            },
+            {
+              "id": "92196a11-ed38-42ba-9681-c9090c6d9e0a",
+              "name": "personalizedReply:",
+              "value": "={{ $json.output.personalizedReply }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        720,
+        0
+      ],
+      "id": "863f9b2f-2874-4a29-9b52-2ce5ef269532",
+      "name": "Prepare CRM Record"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $json['email:'] }}",
+        "additionalFields": {
+          "companyName": "={{ $json['company:'] }}",
+          "firstName": "={{ $json['firstName:'] }}",
+          "lastName": "={{ $json['lastName:'] }}",
+          "leadStatus": "NEW",
+          "websiteUrl": "={{ $json['website:'] === \"Not provided\" ? \"\" : $json['website:'] }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "bf88ca0b-1010-44bc-8222-2532d84a6e12",
+      "name": "Create or Update HubSpot Contact",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "2WOIZlTYhbblbIVM",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "541f9917-05dc-4e83-b628-21014370d1a0",
+              "name": "hubspotContactId:",
+              "value": "={{ $json.vid }}",
+              "type": "string"
+            },
+            {
+              "id": "ed91ea75-5799-40d4-828c-d1d992af579f",
+              "name": "fullName:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"fullName: \"] }}",
+              "type": "string"
+            },
+            {
+              "id": "04c018b2-c3a6-4a6a-9fac-ec43c0402d08",
+              "name": "firstName:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"firstName:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "3625c9b5-b519-468b-8bdc-c142ac159836",
+              "name": "lastName:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"lastName:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "d86a3e23-30b1-4909-bb6d-ef71416ef06a",
+              "name": "email:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"email:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "923c69a2-3fc8-46d6-9bba-149a95e0f945",
+              "name": "company:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"company:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "a1e3c8ed-974e-4e2c-b7b1-66be627a614e",
+              "name": "website:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"website:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "58825305-b40b-4872-aed7-1167ee37ea2b",
+              "name": "service:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"service:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "e9d47009-7105-4afa-9ec7-57b91215310b",
+              "name": "budget:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"budget:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "5b9d3a42-0558-4cb7-bd81-30acc6e85a8a",
+              "name": "projectDetails:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"projectDetails:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "6e218080-2afe-4f4c-a0b1-e45e74e54fcd",
+              "name": "priority:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"priority:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "0084a266-2d04-404a-856d-a7c24b01f0db",
+              "name": "category:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"category:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "71d11fb4-6d85-4fce-b3f0-7b2e89362c3a",
+              "name": "aiSummary:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"aiSummary:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "40caa982-bf63-4593-a277-dc1fa526b700",
+              "name": "recommendedAction:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"recommendedAction:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "4a3035da-b5de-4c56-b43c-07825ec39dbe",
+              "name": "personalizedReply:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"personalizedReply:\"] }}",
+              "type": "string"
+            },
+            {
+              "id": "e4608f6d-4e7d-4a1f-a5cc-fa898fd52bd6",
+              "name": "submittedAt:",
+              "value": "={{ $('Prepare CRM Record').item.json[\"submittedAt:\"] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1072,
+        0
+      ],
+      "id": "e705c123-d60d-440e-893d-c4ca0a404e91",
+      "name": "Restore Lead Data"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "stage": "3875180246",
+        "additionalFields": {
+          "associatedVids": "={{ $json[\"hubspotContactId:\"] }}",
+          "description": "=Priority: {{ $json[\"priority:\"] }}\n\nLead category: {{ $json[\"category:\"] }}\nEstimated budget: {{ $json[\"budget:\"] }}\nRequested service: {{ $json[\"service:\"] }}\nWebsite: {{ $json[\"website:\"] }}\n\nAI summary:\n{{ $json[\"aiSummary:\"] }}\n\nRecommended action:\n{{ $json[\"recommendedAction:\"] }}\n\nOriginal inquiry:\n{{ $json[\"projectDetails:\"] }}\n\nSubmitted:\n{{ $json[\"submittedAt:\"] }}",
+          "dealName": "={{ $json[\"company:\"] }} - {{ $json[\"service:\"] }}",
+          "pipeline": "default"
+        }
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        0
+      ],
+      "id": "b2bca4c2-fa46-4364-800e-d982c4ef2725",
+      "name": "Create HubSpot Deal",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "2WOIZlTYhbblbIVM",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "simognf@gmail.com",
+        "subject": "=[{{ $json[\"priority:\"] }}Priority] New {{ $json[\"category:\"] }} Lead - {{ $json[\"company:\"] }}",
+        "message": "=<h2>New CRM Lead</h2>\n\n<p><strong>Priority:</strong> {{ $json[\"priority:\"] }}</p>\n<p><strong>Name:</strong> {{ $json[\"fullName:\"] }}</p>\n<p><strong>Email:</strong> {{ $json[\"email:\"] }}</p>\n<p><strong>Company:</strong> {{ $json[\"company:\"] }}</p>\n<p><strong>Service:</strong> {{ $json[\"service:\"] }}</p>\n<p><strong>Budget:</strong> {{ $json[\"budget:\"] }}</p>\n<p><strong>Website:</strong> {{ $json[\"website:\"] }}</p>\n\n<h3>AI Summary</h3>\n<p>{{ $json[\"aiSummary:\"] }}</p>\n\n<h3>Recommended Action</h3>\n<p>{{ $json[\"recommendedAction:\"] }}</p>\n\n<h3>Original Inquiry</h3>\n<p>{{ $json[\"projectDetails:\"] }}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        -160
+      ],
+      "id": "32e672e9-0b90-4286-b7d8-63a6774c01bc",
+      "name": "Notify Sales Team",
+      "webhookId": "7eb12381-6d2b-418d-b490-26c1fecb0e35",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json[\"email:\"] }}",
+        "subject": "=Thanks for your {{ $json[\"service:\"] }} inquiry",
+        "emailType": "text",
+        "message": "={{ $json[\"personalizedReply:\"] }}",
+        "options": {
+          "appendAttribution": false,
+          "senderName": "Simon"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1280,
+        176
+      ],
+      "id": "37c987bd-ffd6-48d0-8cfa-255446317df4",
+      "name": "Send Lead Confirmation",
+      "webhookId": "d9ddddce-7f03-4909-9370-25a79b4115ae",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Lead Capture Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Qualify Lead with AI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Qualify Lead with AI",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Qualification Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Qualify Lead with AI",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualify Lead with AI": {
+      "main": [
+        [
+          {
+            "node": "Prepare CRM Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare CRM Record": {
+      "main": [
+        [
+          {
+            "node": "Create or Update HubSpot Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or Update HubSpot Contact": {
+      "main": [
+        [
+          {
+            "node": "Restore Lead Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Lead Data": {
+      "main": [
+        [
+          {
+            "node": "Create HubSpot Deal",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Notify Sales Team",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Lead Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create HubSpot Deal": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "f0459150-59ec-4e23-abae-a1bb2fe58141",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4d0a8e89713c2628a6bc650cbe92822eedfd9ff90476ad5ac2a05d52f89307c7"
+  },
+  "nodeGroups": [],
+  "id": "ZuZZuupnqDdtlKgx",
+  "tags": []
+}

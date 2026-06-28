@@ -1,0 +1,3458 @@
+{
+  "name": "Shopify Abandoned Checkout Recovery Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "shopify-checkout-created",
+        "options": {
+          "responseCode": {
+            "values": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "90d8b92d-d71c-4d83-beb3-aed1025e249a",
+      "name": "Shopify Checkout Webhook",
+      "webhookId": "8d7dcb8d-aff9-499d-8cd1-0f38ab73a166"
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhook = $input.first().json;\nconst body = webhook.body ?? webhook;\n\nconst lineItems = Array.isArray(body.line_items)\n  ? body.line_items\n  : [];\n\nconst productNames = lineItems\n  .map((item) => item.title || item.name)\n  .filter(Boolean);\n\nconst checkoutId = String(body.id || '');\nconst checkoutToken = String(body.token || body.cart_token || '');\nconst email = String(\n  body.email ||\n  body.customer?.email ||\n  body.billing_address?.email ||\n  ''\n).trim().toLowerCase();\n\nconst firstName =\n  body.customer?.first_name ||\n  body.billing_address?.first_name ||\n  body.shipping_address?.first_name ||\n  'there';\n\nconst recoveryUrl =\n  body.abandoned_checkout_url ||\n  body.checkout_url ||\n  body.web_url ||\n  '';\n\nconst checkoutValue = Number(\n  body.total_price ||\n  body.current_total_price ||\n  body.subtotal_price ||\n  0\n);\n\nconst createdAt = body.created_at || new Date().toISOString();\n\nreturn [\n  {\n    json: {\n      recovery_key: `checkout_${checkoutId || checkoutToken}`,\n      checkout_id: checkoutId,\n      checkout_token: checkoutToken,\n      customer_id: String(body.customer?.id || ''),\n      email,\n      first_name: firstName,\n      currency: body.currency || body.presentment_currency || 'USD',\n      checkout_value: checkoutValue,\n      product_names: productNames.join(', '),\n      product_count: lineItems.length,\n      recovery_url: recoveryUrl,\n      checkout_created_at: createdAt,\n      accepts_marketing:\n        body.buyer_accepts_marketing ??\n        body.customer?.accepts_marketing ??\n        false,\n      raw_checkout: body,\n      status: 'pending_wait',\n      last_updated_at: new Date().toISOString(),\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        0
+      ],
+      "id": "940eba7f-a672-4ca3-96be-c8c141fc302c",
+      "name": "Normalize Checkout"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "4d542dbc-3964-48af-8285-06ee2e62c6b4",
+              "leftValue": "={{ $json.email }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "01e65ad9-affa-4d8f-8fd5-f43820b7e4a9",
+              "leftValue": "={{ $json.recovery_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "12afbe52-4cec-4ea9-9a19-a9d810687b36",
+              "leftValue": "={{ $json.checkout_id || $json.checkout_token }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        368,
+        0
+      ],
+      "id": "a00e01b6-4f3a-4dcf-a948-99f51e0fb6d0",
+      "name": "Is Checkout Recoverable?"
+    },
+    {
+      "parameters": {
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "filterByFormula": "={recovery_key}='{{ $json.recovery_key }}'",
+        "returnAll": false,
+        "limit": 1,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        576,
+        -16
+      ],
+      "id": "f32316e5-cd39-434d-8d32-c08cf1fc9db6",
+      "name": "Find Existing Recovery Record",
+      "alwaysOutputData": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "5dfa278a-01b7-4a3e-96bc-47535b84362d",
+              "leftValue": "={{ $json.existing_recovery_key }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        768,
+        -16
+      ],
+      "id": "82d7b88f-459e-47d5-8c65-6a1532853cd2",
+      "name": "Recovery Already Exists?"
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "pending_wait",
+            "recovery_key": "={{ $('Normalize Checkout').item.json.recovery_key }}",
+            "checkout_id": "={{ $('Normalize Checkout').item.json.checkout_id }}",
+            "checkout_token": "={{ $('Normalize Checkout').item.json.checkout_token }}",
+            "customer_id": "={{ $('Normalize Checkout').item.json.customer_id }}",
+            "email": "={{ $('Normalize Checkout').item.json.email }}",
+            "first_name": "={{ $('Normalize Checkout').item.json.first_name }}",
+            "currency": "={{ $('Normalize Checkout').item.json.currency }}",
+            "checkout_value": "={{ $('Normalize Checkout').item.json.checkout_value }}",
+            "product_names": "={{ $('Normalize Checkout').item.json.product_names }}",
+            "recovery_url": "={{ $('Normalize Checkout').item.json.recovery_url }}",
+            "checkout_created_at": "={{ $('Normalize Checkout').item.json.checkout_created_at }}",
+            "last_updated_at": "={{ $now.toISO() }}",
+            "recovered_revenue": 0,
+            "Recovery Opportunity Score (AI)": 0
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "recovery_key",
+              "displayName": "recovery_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_id",
+              "displayName": "checkout_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_token",
+              "displayName": "checkout_token",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_value",
+              "displayName": "checkout_value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_names",
+              "displayName": "product_names",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovery_url",
+              "displayName": "recovery_url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_created_at",
+              "displayName": "checkout_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Abandoned",
+                  "value": "Abandoned"
+                },
+                {
+                  "name": "Recovery Email 1 Sent",
+                  "value": "Recovery Email 1 Sent"
+                },
+                {
+                  "name": "Recovery Email 2 Sent",
+                  "value": "Recovery Email 2 Sent"
+                },
+                {
+                  "name": "Recovery Email 3 Sent",
+                  "value": "Recovery Email 3 Sent"
+                },
+                {
+                  "name": "Recovered",
+                  "value": "Recovered"
+                },
+                {
+                  "name": "Sequence Completed",
+                  "value": "Sequence Completed"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "pending_wait",
+                  "value": "pending_wait"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_1_sent_at",
+              "displayName": "email_1_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_2_sent_at",
+              "displayName": "email_2_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_3_sent_at",
+              "displayName": "email_3_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_at",
+              "displayName": "recovered_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_order_id",
+              "displayName": "recovered_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_revenue",
+              "displayName": "recovered_revenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_code",
+              "displayName": "discount_code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sequence_completed_at",
+              "displayName": "sequence_completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_updated_at",
+              "displayName": "last_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Opportunity Score (AI)",
+              "displayName": "Recovery Opportunity Score (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Recommendation (AI)",
+              "displayName": "Recovery Recommendation (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        976,
+        0
+      ],
+      "id": "6d55ae4d-dae2-4156-bc21-38dd588c942c",
+      "name": "Create Recovery Record",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://coco-automation-demo-store.myshopify.com/admin/api/2026-04/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={   \"query\": \"query CheckCustomerOrders($query: String!) { orders(first: 10, query: $query, sortKey: CREATED_AT, reverse: true) { nodes { id name createdAt email totalPriceSet { shopMoney { amount currencyCode } } } } }\",   \"variables\": {     \"query\": \"email:{{ $('Normalize Checkout').item.json.email }} created_at:>={{ $('Normalize Checkout').item.json.checkout_created_at }}\"   } }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1328,
+        0
+      ],
+      "id": "0ac31ba5-ddef-4816-a969-5c46bb3050c1",
+      "name": "Check Purchase After 1 Hour",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lDSGpxq8twVjkb2j",
+          "name": "Shopify Admin API Header"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst orders = response.data?.orders?.nodes ?? [];\n\nconst checkout =\n  $('Normalize Checkout').item.json;\n\nconst matchingOrder = orders.find((order) => {\n  const sameEmail =\n    String(order.email || '').toLowerCase() ===\n    String(checkout.email || '').toLowerCase();\n\n  const createdAfterCheckout =\n    new Date(order.createdAt).getTime() >=\n    new Date(checkout.checkout_created_at).getTime();\n\n  return sameEmail && createdAfterCheckout;\n});\n\nreturn [\n  {\n    json: {\n      ...checkout,\n      purchased: Boolean(matchingOrder),\n      recovered_order_id:\n        matchingOrder?.id || '',\n      recovered_order_name:\n        matchingOrder?.name || '',\n      recovered_revenue: Number(\n        matchingOrder?.totalPriceSet?.shopMoney?.amount || 0\n      ),\n      recovered_at:\n        matchingOrder?.createdAt || '',\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        0
+      ],
+      "id": "4a16e8d3-90da-4698-87a9-fdffe1122f58",
+      "name": "Analyze Purchase Check 1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b4115ada-7edf-4f4d-8ef6-341963458c05",
+              "leftValue": "={{ $json.purchased }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1744,
+        0
+      ],
+      "id": "50b1b536-e330-44fa-b981-5ad2d78ed5a9",
+      "name": "Purchased Before Email 1?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Create Recovery Record').item.json.id }}",
+            "status": "recovered_before_email_1",
+            "recovered_at": "={{ $json.recovered_at }}",
+            "recovered_order_id": "={{ $json.recovered_order_id }}",
+            "recovered_revenue": "={{ $json.recovered_revenue }}",
+            "sequence_completed_at": "={{ $now.toISO() }}",
+            "last_updated_at": "={{ $now.toISO() }}",
+            "checkout_value": 0,
+            "Recovery Opportunity Score (AI)": 0
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "recovery_key",
+              "displayName": "recovery_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_id",
+              "displayName": "checkout_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_token",
+              "displayName": "checkout_token",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_value",
+              "displayName": "checkout_value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_names",
+              "displayName": "product_names",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovery_url",
+              "displayName": "recovery_url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_created_at",
+              "displayName": "checkout_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Abandoned",
+                  "value": "Abandoned"
+                },
+                {
+                  "name": "Recovery Email 1 Sent",
+                  "value": "Recovery Email 1 Sent"
+                },
+                {
+                  "name": "Recovery Email 2 Sent",
+                  "value": "Recovery Email 2 Sent"
+                },
+                {
+                  "name": "Recovery Email 3 Sent",
+                  "value": "Recovery Email 3 Sent"
+                },
+                {
+                  "name": "Recovered",
+                  "value": "Recovered"
+                },
+                {
+                  "name": "Sequence Completed",
+                  "value": "Sequence Completed"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "pending_wait",
+                  "value": "pending_wait"
+                },
+                {
+                  "name": "email_1_sent",
+                  "value": "email_1_sent"
+                },
+                {
+                  "name": "email_2_sent",
+                  "value": "email_2_sent"
+                },
+                {
+                  "name": "recovered_before_email_1",
+                  "value": "recovered_before_email_1"
+                },
+                {
+                  "name": "recovered_after_email_1",
+                  "value": "recovered_after_email_1"
+                },
+                {
+                  "name": "recovered_after_email_2",
+                  "value": "recovered_after_email_2"
+                },
+                {
+                  "name": "sequence_completed",
+                  "value": "sequence_completed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_1_sent_at",
+              "displayName": "email_1_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_2_sent_at",
+              "displayName": "email_2_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_3_sent_at",
+              "displayName": "email_3_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_at",
+              "displayName": "recovered_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_order_id",
+              "displayName": "recovered_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_revenue",
+              "displayName": "recovered_revenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_code",
+              "displayName": "discount_code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sequence_completed_at",
+              "displayName": "sequence_completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_updated_at",
+              "displayName": "last_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Opportunity Score (AI)",
+              "displayName": "Recovery Opportunity Score (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Recommendation (AI)",
+              "displayName": "Recovery Recommendation (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        1952,
+        -80
+      ],
+      "id": "211e0f5e-efd5-43c4-8449-f5ea3fce0c3a",
+      "name": "Mark Recovered Before Email 1",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "You left something behind",
+        "message": "=<p>Hi {{ $json.first_name }},</p>\n\n<p>It looks like you left something in your checkout.</p>\n\n<p>\n<strong>Your items:</strong><br>\n{{ $json.product_names }}\n</p>\n\n<p>\nYour checkout total was\n<strong>{{ $json.currency }} {{ $json.checkout_value }}</strong>.\n</p>\n\n<p>\n<a href=\"{{ $json.recovery_url }}\">\nComplete your checkout\n</a>\n</p>\n\n<p>Thanks,<br>The Store Team</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1952,
+        96
+      ],
+      "id": "23becb51-bae0-4b58-af8e-9e82c9c38052",
+      "name": "Send Recovery Email 1",
+      "webhookId": "fd4d0a99-fd39-4faa-ac4c-6984b6acc3c7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Create Recovery Record').item.json.id }}",
+            "status": "email_1_sent",
+            "email_1_sent_at": "={{ $now.toISO() }}",
+            "last_updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "recovery_key",
+              "displayName": "recovery_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_id",
+              "displayName": "checkout_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_token",
+              "displayName": "checkout_token",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_value",
+              "displayName": "checkout_value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_names",
+              "displayName": "product_names",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovery_url",
+              "displayName": "recovery_url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_created_at",
+              "displayName": "checkout_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Abandoned",
+                  "value": "Abandoned"
+                },
+                {
+                  "name": "Recovery Email 1 Sent",
+                  "value": "Recovery Email 1 Sent"
+                },
+                {
+                  "name": "Recovery Email 2 Sent",
+                  "value": "Recovery Email 2 Sent"
+                },
+                {
+                  "name": "Recovery Email 3 Sent",
+                  "value": "Recovery Email 3 Sent"
+                },
+                {
+                  "name": "Recovered",
+                  "value": "Recovered"
+                },
+                {
+                  "name": "Sequence Completed",
+                  "value": "Sequence Completed"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "pending_wait",
+                  "value": "pending_wait"
+                },
+                {
+                  "name": "email_1_sent",
+                  "value": "email_1_sent"
+                },
+                {
+                  "name": "email_2_sent",
+                  "value": "email_2_sent"
+                },
+                {
+                  "name": "recovered_before_email_1",
+                  "value": "recovered_before_email_1"
+                },
+                {
+                  "name": "recovered_after_email_1",
+                  "value": "recovered_after_email_1"
+                },
+                {
+                  "name": "recovered_after_email_2",
+                  "value": "recovered_after_email_2"
+                },
+                {
+                  "name": "sequence_completed",
+                  "value": "sequence_completed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_1_sent_at",
+              "displayName": "email_1_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_2_sent_at",
+              "displayName": "email_2_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_3_sent_at",
+              "displayName": "email_3_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_at",
+              "displayName": "recovered_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_order_id",
+              "displayName": "recovered_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_revenue",
+              "displayName": "recovered_revenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_code",
+              "displayName": "discount_code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sequence_completed_at",
+              "displayName": "sequence_completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_updated_at",
+              "displayName": "last_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Opportunity Score (AI)",
+              "displayName": "Recovery Opportunity Score (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Recommendation (AI)",
+              "displayName": "Recovery Recommendation (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        96
+      ],
+      "id": "41a3e19b-ee7d-4073-8d63-a5bfa6d24d66",
+      "name": "Record Email 1",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2368,
+        96
+      ],
+      "id": "ad402f80-c548-406b-850a-2c8c4e95810d",
+      "name": "Wait Until 24-Hour Check",
+      "webhookId": "08f7863e-587c-4679-aa22-240da1cea212"
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1152,
+        0
+      ],
+      "id": "7becd636-8ed3-4471-875c-fe09f6329323",
+      "name": "Wait 1 Hour",
+      "webhookId": "507a589a-3448-4a45-ba61-15df6cd54d6a"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://coco-automation-demo-store.myshopify.com/admin/api/2026-04/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={   \"query\": \"query CheckCustomerOrders($query: String!) { orders(first: 10, query: $query, sortKey: CREATED_AT, reverse: true) { nodes { id name createdAt email totalPriceSet { shopMoney { amount currencyCode } } } } }\",   \"variables\": {     \"query\": \"email:{{ $('Normalize Checkout').item.json.email }} created_at:>={{ $('Normalize Checkout').item.json.checkout_created_at }}\"   } }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2560,
+        96
+      ],
+      "id": "147964fc-f24e-4a1e-ba1f-f6cb8c394baf",
+      "name": "Check Purchase After 24 Hours",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lDSGpxq8twVjkb2j",
+          "name": "Shopify Admin API Header"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b4115ada-7edf-4f4d-8ef6-341963458c05",
+              "leftValue": "={{ $json.purchased }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2976,
+        96
+      ],
+      "id": "73124807-236f-4d6d-9ad3-adb0ee620ca6",
+      "name": "Purchased Before Email 2?"
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst orders = response.data?.orders?.nodes ?? [];\n\nconst checkout =\n  $('Normalize Checkout').item.json;\n\nconst matchingOrder = orders.find((order) => {\n  const sameEmail =\n    String(order.email || '').toLowerCase() ===\n    String(checkout.email || '').toLowerCase();\n\n  const createdAfterCheckout =\n    new Date(order.createdAt).getTime() >=\n    new Date(checkout.checkout_created_at).getTime();\n\n  return sameEmail && createdAfterCheckout;\n});\n\nreturn [\n  {\n    json: {\n      ...checkout,\n      purchased: Boolean(matchingOrder),\n      recovered_order_id:\n        matchingOrder?.id || '',\n      recovered_order_name:\n        matchingOrder?.name || '',\n      recovered_revenue: Number(\n        matchingOrder?.totalPriceSet?.shopMoney?.amount || 0\n      ),\n      recovered_at:\n        matchingOrder?.createdAt || '',\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2768,
+        96
+      ],
+      "id": "29b4a3eb-92bc-41a7-8e0a-8e1207c80bc8",
+      "name": "Analyze Purchase Check 2"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "Still thinking it over?",
+        "message": "=<p>Hi {{ $json.first_name }},</p>\n\n<p>Your checkout is still available.</p>\n\n<p>\n  <strong>Saved items:</strong><br>\n  {{ $json.product_names }}\n</p>\n\n<p>\n  Your checkout total is\n  <strong>{{ $json.currency }} {{ $json.checkout_value }}</strong>.\n</p>\n\n<p>\n  <a href=\"{{ $json.recovery_url }}\">\n    Return to your checkout\n  </a>\n</p>\n\n<p>\n  Need help deciding? Reply to this email and our team will be happy to assist.\n</p>\n\n<p>\n  Thanks,<br>\n  The Store Team\n</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        3200,
+        176
+      ],
+      "id": "da00ffc0-7d1a-4e45-8b63-7df886c81b81",
+      "name": "Send Recovery Email 2",
+      "webhookId": "fd4d0a99-fd39-4faa-ac4c-6984b6acc3c7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Create Recovery Record').item.json.id }}",
+            "status": "recovered_after_email_1",
+            "email_1_sent_at": "={{ $now.toISO() }}",
+            "last_updated_at": "={{ $now.toISO() }}",
+            "checkout_value": 0,
+            "recovered_revenue": "={{ $json.recovered_revenue }}",
+            "Recovery Opportunity Score (AI)": 0,
+            "recovered_order_id": "={{ $json.recovered_order_id }}",
+            "sequence_completed_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "recovery_key",
+              "displayName": "recovery_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_id",
+              "displayName": "checkout_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_token",
+              "displayName": "checkout_token",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_value",
+              "displayName": "checkout_value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_names",
+              "displayName": "product_names",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovery_url",
+              "displayName": "recovery_url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_created_at",
+              "displayName": "checkout_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Abandoned",
+                  "value": "Abandoned"
+                },
+                {
+                  "name": "Recovery Email 1 Sent",
+                  "value": "Recovery Email 1 Sent"
+                },
+                {
+                  "name": "Recovery Email 2 Sent",
+                  "value": "Recovery Email 2 Sent"
+                },
+                {
+                  "name": "Recovery Email 3 Sent",
+                  "value": "Recovery Email 3 Sent"
+                },
+                {
+                  "name": "Recovered",
+                  "value": "Recovered"
+                },
+                {
+                  "name": "Sequence Completed",
+                  "value": "Sequence Completed"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "pending_wait",
+                  "value": "pending_wait"
+                },
+                {
+                  "name": "email_1_sent",
+                  "value": "email_1_sent"
+                },
+                {
+                  "name": "email_2_sent",
+                  "value": "email_2_sent"
+                },
+                {
+                  "name": "recovered_before_email_1",
+                  "value": "recovered_before_email_1"
+                },
+                {
+                  "name": "recovered_after_email_1",
+                  "value": "recovered_after_email_1"
+                },
+                {
+                  "name": "recovered_after_email_2",
+                  "value": "recovered_after_email_2"
+                },
+                {
+                  "name": "sequence_completed",
+                  "value": "sequence_completed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_1_sent_at",
+              "displayName": "email_1_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_2_sent_at",
+              "displayName": "email_2_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_3_sent_at",
+              "displayName": "email_3_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_at",
+              "displayName": "recovered_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_order_id",
+              "displayName": "recovered_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_revenue",
+              "displayName": "recovered_revenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_code",
+              "displayName": "discount_code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sequence_completed_at",
+              "displayName": "sequence_completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_updated_at",
+              "displayName": "last_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Opportunity Score (AI)",
+              "displayName": "Recovery Opportunity Score (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Recommendation (AI)",
+              "displayName": "Recovery Recommendation (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        3200,
+        0
+      ],
+      "id": "907a0e4a-18b8-4dde-9f8b-a5edc766f718",
+      "name": "Mark Recovered After Email 1",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Create Recovery Record').item.json.id }}",
+            "status": "email_2_sent",
+            "email_2_sent_at": "={{ $now.toISO() }}",
+            "last_updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "recovery_key",
+              "displayName": "recovery_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_id",
+              "displayName": "checkout_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_token",
+              "displayName": "checkout_token",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_value",
+              "displayName": "checkout_value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_names",
+              "displayName": "product_names",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovery_url",
+              "displayName": "recovery_url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_created_at",
+              "displayName": "checkout_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Abandoned",
+                  "value": "Abandoned"
+                },
+                {
+                  "name": "Recovery Email 1 Sent",
+                  "value": "Recovery Email 1 Sent"
+                },
+                {
+                  "name": "Recovery Email 2 Sent",
+                  "value": "Recovery Email 2 Sent"
+                },
+                {
+                  "name": "Recovery Email 3 Sent",
+                  "value": "Recovery Email 3 Sent"
+                },
+                {
+                  "name": "Recovered",
+                  "value": "Recovered"
+                },
+                {
+                  "name": "Sequence Completed",
+                  "value": "Sequence Completed"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "pending_wait",
+                  "value": "pending_wait"
+                },
+                {
+                  "name": "email_1_sent",
+                  "value": "email_1_sent"
+                },
+                {
+                  "name": "email_2_sent",
+                  "value": "email_2_sent"
+                },
+                {
+                  "name": "recovered_before_email_1",
+                  "value": "recovered_before_email_1"
+                },
+                {
+                  "name": "recovered_after_email_1",
+                  "value": "recovered_after_email_1"
+                },
+                {
+                  "name": "recovered_after_email_2",
+                  "value": "recovered_after_email_2"
+                },
+                {
+                  "name": "sequence_completed",
+                  "value": "sequence_completed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_1_sent_at",
+              "displayName": "email_1_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_2_sent_at",
+              "displayName": "email_2_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_3_sent_at",
+              "displayName": "email_3_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_at",
+              "displayName": "recovered_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_order_id",
+              "displayName": "recovered_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_revenue",
+              "displayName": "recovered_revenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_code",
+              "displayName": "discount_code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sequence_completed_at",
+              "displayName": "sequence_completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_updated_at",
+              "displayName": "last_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Opportunity Score (AI)",
+              "displayName": "Recovery Opportunity Score (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Recommendation (AI)",
+              "displayName": "Recovery Recommendation (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        3408,
+        176
+      ],
+      "id": "66fa6ea3-41db-40a6-9e66-cfa4352330b3",
+      "name": "Record Email 2",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "minutes"
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3616,
+        176
+      ],
+      "id": "2d1b2c9f-614e-43ae-8b4d-1ba1afa6bc1e",
+      "name": "Wait Before Final Offer (48hrs)",
+      "webhookId": "d34790b6-fe9f-424d-9653-707fc7a3c008"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://coco-automation-demo-store.myshopify.com/admin/api/2026-04/graphql.json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={   \"query\": \"query CheckCustomerOrders($query: String!) { orders(first: 10, query: $query, sortKey: CREATED_AT, reverse: true) { nodes { id name createdAt email totalPriceSet { shopMoney { amount currencyCode } } } } }\",   \"variables\": {     \"query\": \"email:{{ $('Normalize Checkout').item.json.email }} created_at:>={{ $('Normalize Checkout').item.json.checkout_created_at }}\"   } }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        3824,
+        176
+      ],
+      "id": "36615ae1-adab-4b20-aac6-3e9b7f99e086",
+      "name": "Check Purchase Before Final Email",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "lDSGpxq8twVjkb2j",
+          "name": "Shopify Admin API Header"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst orders = response.data?.orders?.nodes ?? [];\n\nconst checkout =\n  $('Normalize Checkout').item.json;\n\nconst matchingOrder = orders.find((order) => {\n  const sameEmail =\n    String(order.email || '').toLowerCase() ===\n    String(checkout.email || '').toLowerCase();\n\n  const createdAfterCheckout =\n    new Date(order.createdAt).getTime() >=\n    new Date(checkout.checkout_created_at).getTime();\n\n  return sameEmail && createdAfterCheckout;\n});\n\nreturn [\n  {\n    json: {\n      ...checkout,\n      purchased: Boolean(matchingOrder),\n      recovered_order_id:\n        matchingOrder?.id || '',\n      recovered_order_name:\n        matchingOrder?.name || '',\n      recovered_revenue: Number(\n        matchingOrder?.totalPriceSet?.shopMoney?.amount || 0\n      ),\n      recovered_at:\n        matchingOrder?.createdAt || '',\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4032,
+        176
+      ],
+      "id": "4ccb9369-f322-4f8f-a093-e565b46dcc6a",
+      "name": "Analyze Purchase Check 3"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "b4115ada-7edf-4f4d-8ef6-341963458c05",
+              "leftValue": "={{ $json.purchased }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        4240,
+        176
+      ],
+      "id": "c2eda879-3af7-48d6-bdc2-09a59aa02672",
+      "name": "Purchased Before Final Email?"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Create Recovery Record').item.json.id }}",
+            "status": "recovered_after_email_2",
+            "recovered_at": "={{ $json.recovered_at }}",
+            "recovered_order_id": "={{ $json.recovered_order_id }}",
+            "recovered_revenue": "={{ $json.recovered_revenue }}",
+            "sequence_completed_at": "={{ $now.toISO() }}",
+            "last_updated_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "recovery_key",
+              "displayName": "recovery_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_id",
+              "displayName": "checkout_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_token",
+              "displayName": "checkout_token",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_value",
+              "displayName": "checkout_value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_names",
+              "displayName": "product_names",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovery_url",
+              "displayName": "recovery_url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_created_at",
+              "displayName": "checkout_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Abandoned",
+                  "value": "Abandoned"
+                },
+                {
+                  "name": "Recovery Email 1 Sent",
+                  "value": "Recovery Email 1 Sent"
+                },
+                {
+                  "name": "Recovery Email 2 Sent",
+                  "value": "Recovery Email 2 Sent"
+                },
+                {
+                  "name": "Recovery Email 3 Sent",
+                  "value": "Recovery Email 3 Sent"
+                },
+                {
+                  "name": "Recovered",
+                  "value": "Recovered"
+                },
+                {
+                  "name": "Sequence Completed",
+                  "value": "Sequence Completed"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "pending_wait",
+                  "value": "pending_wait"
+                },
+                {
+                  "name": "email_1_sent",
+                  "value": "email_1_sent"
+                },
+                {
+                  "name": "email_2_sent",
+                  "value": "email_2_sent"
+                },
+                {
+                  "name": "recovered_before_email_1",
+                  "value": "recovered_before_email_1"
+                },
+                {
+                  "name": "recovered_after_email_1",
+                  "value": "recovered_after_email_1"
+                },
+                {
+                  "name": "recovered_after_email_2",
+                  "value": "recovered_after_email_2"
+                },
+                {
+                  "name": "sequence_completed",
+                  "value": "sequence_completed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_1_sent_at",
+              "displayName": "email_1_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_2_sent_at",
+              "displayName": "email_2_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_3_sent_at",
+              "displayName": "email_3_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_at",
+              "displayName": "recovered_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_order_id",
+              "displayName": "recovered_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_revenue",
+              "displayName": "recovered_revenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_code",
+              "displayName": "discount_code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sequence_completed_at",
+              "displayName": "sequence_completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_updated_at",
+              "displayName": "last_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Opportunity Score (AI)",
+              "displayName": "Recovery Opportunity Score (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Recommendation (AI)",
+              "displayName": "Recovery Recommendation (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        4448,
+        80
+      ],
+      "id": "57554576-dbbf-4269-a956-8728cf80531e",
+      "name": "Mark Recovered After Email 2",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "23bc1728-9018-41b6-be30-6c65a605189e",
+              "name": "discount_code",
+              "value": "COMEBACK10",
+              "type": "string"
+            },
+            {
+              "id": "81d2bfac-3cac-4039-a9ee-6579dbd95148",
+              "name": "discount_percent",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        4448,
+        272
+      ],
+      "id": "9939eae5-7261-4ea7-8beb-3a11dcfe139a",
+      "name": "Add Final Offer"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "A final 10% off your saved checkout",
+        "message": "=<p>Hi {{ $json.first_name }},</p>  <p>Here is a final reminder about your saved items:</p>  <p>   <strong>{{ $json.product_names }}</strong> </p>  <p>   Use code <strong>{{ $json.discount_code }}</strong>   to receive {{ $json.discount_percent }}% off. </p>  <p>   <a href=\"{{ $json.recovery_url }}\">     Complete your checkout   </a> </p>  <p>   This is the final email in this reminder sequence. </p>  <p>   Thanks,<br>   The Store Team </p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        4656,
+        272
+      ],
+      "id": "f3900ead-b313-4ea8-a5fe-459310ec81ec",
+      "name": "Send Final Recovery Email",
+      "webhookId": "8e16923e-91bb-481c-a350-1f13ebbdad98",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "xaYBTNGuo3V75EqK",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "base": {
+          "__rl": true,
+          "value": "appeWcV2VLPVOiBua",
+          "mode": "list",
+          "cachedResultName": "Shopify Revenue Recovery Tracker",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tbl7QLvvCWcjMGqGD",
+          "mode": "list",
+          "cachedResultName": "Abandoned Checkouts",
+          "cachedResultUrl": "https://airtable.com/appeWcV2VLPVOiBua/tbl7QLvvCWcjMGqGD"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $('Create Recovery Record').item.json.id }}",
+            "status": "Sequence Completed",
+            "email_3_sent_at": "={{ $now.toISO() }}",
+            "discount_code": "={{ $('Add Final Offer').item.json.discount_code }}",
+            "sequence_completed_at": "={{ $now.toISO() }}",
+            "last_updated_at": "={{ $now.toISO() }}",
+            "checkout_value": 0,
+            "recovered_revenue": 0,
+            "Recovery Opportunity Score (AI)": 0
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": true,
+              "removed": false
+            },
+            {
+              "id": "recovery_key",
+              "displayName": "recovery_key",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_id",
+              "displayName": "checkout_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_token",
+              "displayName": "checkout_token",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "customer_id",
+              "displayName": "customer_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "first_name",
+              "displayName": "first_name",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_value",
+              "displayName": "checkout_value",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "product_names",
+              "displayName": "product_names",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovery_url",
+              "displayName": "recovery_url",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checkout_created_at",
+              "displayName": "checkout_created_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "options",
+              "options": [
+                {
+                  "name": "Abandoned",
+                  "value": "Abandoned"
+                },
+                {
+                  "name": "Recovery Email 1 Sent",
+                  "value": "Recovery Email 1 Sent"
+                },
+                {
+                  "name": "Recovery Email 2 Sent",
+                  "value": "Recovery Email 2 Sent"
+                },
+                {
+                  "name": "Recovery Email 3 Sent",
+                  "value": "Recovery Email 3 Sent"
+                },
+                {
+                  "name": "Recovered",
+                  "value": "Recovered"
+                },
+                {
+                  "name": "Sequence Completed",
+                  "value": "Sequence Completed"
+                },
+                {
+                  "name": "Open",
+                  "value": "Open"
+                },
+                {
+                  "name": "pending_wait",
+                  "value": "pending_wait"
+                },
+                {
+                  "name": "email_1_sent",
+                  "value": "email_1_sent"
+                },
+                {
+                  "name": "email_2_sent",
+                  "value": "email_2_sent"
+                },
+                {
+                  "name": "recovered_before_email_1",
+                  "value": "recovered_before_email_1"
+                },
+                {
+                  "name": "recovered_after_email_1",
+                  "value": "recovered_after_email_1"
+                },
+                {
+                  "name": "recovered_after_email_2",
+                  "value": "recovered_after_email_2"
+                },
+                {
+                  "name": "sequence_completed",
+                  "value": "sequence_completed"
+                }
+              ],
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_1_sent_at",
+              "displayName": "email_1_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_2_sent_at",
+              "displayName": "email_2_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "email_3_sent_at",
+              "displayName": "email_3_sent_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_at",
+              "displayName": "recovered_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_order_id",
+              "displayName": "recovered_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "recovered_revenue",
+              "displayName": "recovered_revenue",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "discount_code",
+              "displayName": "discount_code",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "sequence_completed_at",
+              "displayName": "sequence_completed_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "last_updated_at",
+              "displayName": "last_updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Opportunity Score (AI)",
+              "displayName": "Recovery Opportunity Score (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "number",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "Recovery Recommendation (AI)",
+              "displayName": "Recovery Recommendation (AI)",
+              "required": false,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        4864,
+        272
+      ],
+      "id": "3a07273a-0011-4cec-82ca-73e7eb08944f",
+      "name": "Complete Recovery Sequence",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "8dUx6id0FYL6aLZg",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Shopify Checkout Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Checkout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Checkout": {
+      "main": [
+        [
+          {
+            "node": "Is Checkout Recoverable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Checkout Recoverable?": {
+      "main": [
+        [
+          {
+            "node": "Find Existing Recovery Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Existing Recovery Record": {
+      "main": [
+        [
+          {
+            "node": "Recovery Already Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recovery Already Exists?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Create Recovery Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Recovery Record": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 Hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Purchase After 1 Hour": {
+      "main": [
+        [
+          {
+            "node": "Analyze Purchase Check 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Purchase Check 1": {
+      "main": [
+        [
+          {
+            "node": "Purchased Before Email 1?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purchased Before Email 1?": {
+      "main": [
+        [
+          {
+            "node": "Mark Recovered Before Email 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Recovery Email 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Recovery Email 1": {
+      "main": [
+        [
+          {
+            "node": "Record Email 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Email 1": {
+      "main": [
+        [
+          {
+            "node": "Wait Until 24-Hour Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 Hour": {
+      "main": [
+        [
+          {
+            "node": "Check Purchase After 1 Hour",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Purchase After 24 Hours": {
+      "main": [
+        [
+          {
+            "node": "Analyze Purchase Check 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Purchase Check 2": {
+      "main": [
+        [
+          {
+            "node": "Purchased Before Email 2?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Until 24-Hour Check": {
+      "main": [
+        [
+          {
+            "node": "Check Purchase After 24 Hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purchased Before Email 2?": {
+      "main": [
+        [
+          {
+            "node": "Mark Recovered After Email 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Recovery Email 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Recovery Email 2": {
+      "main": [
+        [
+          {
+            "node": "Record Email 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Email 2": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Final Offer (48hrs)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Final Offer (48hrs)": {
+      "main": [
+        [
+          {
+            "node": "Check Purchase Before Final Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Purchase Before Final Email": {
+      "main": [
+        [
+          {
+            "node": "Analyze Purchase Check 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Purchase Check 3": {
+      "main": [
+        [
+          {
+            "node": "Purchased Before Final Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Purchased Before Final Email?": {
+      "main": [
+        [
+          {
+            "node": "Mark Recovered After Email 2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add Final Offer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Final Offer": {
+      "main": [
+        [
+          {
+            "node": "Send Final Recovery Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Final Recovery Email": {
+      "main": [
+        [
+          {
+            "node": "Complete Recovery Sequence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "923e5917-8547-4e73-abc7-ba177236631f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4d0a8e89713c2628a6bc650cbe92822eedfd9ff90476ad5ac2a05d52f89307c7"
+  },
+  "nodeGroups": [],
+  "id": "uIqYk39g9uQ3RU88",
+  "tags": []
+}
